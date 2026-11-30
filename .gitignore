@@ -1,7 +1,6 @@
 composer.phar
 /vendor/
 /.idea
-composer.lock
 composer-local.json
 .phpunit.cache/
 .phpunit.result.cache
