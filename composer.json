@@ -21,7 +21,7 @@
 		"guzzlehttp/guzzle": "^7.0",
 		"andrewsauder/json-deserialize": "^3.0",
 		"chrome-php/chrome": "^1.16",
-		"symfony/validator": "^7.1",
+		"symfony/validator": "^8.1",
 		"symfony/expression-language": "^7.1",
 		"symfony/property-access": "^7.1",
 		"symfony/console": "^7.1",
