@@ -1,0 +1,41 @@
+version: 2
+
+updates:
+  # This package ships no composer.lock, so Dependabot can only propose a change
+  # to composer.json. "increase" raises the constraint floor (^6.2 -> ^6.10) for
+  # a minor or patch release; without it, a release that the caret constraint
+  # already allows produces no pull request at all.
+  #
+  # Minor and patch releases arrive as one grouped pull request a week.
+  # .github/workflows/dependabot-release.yml merges it once CI passes and tags
+  # the next patch version. A major release arrives as its own pull request and
+  # waits for a person.
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    versioning-strategy: increase
+    open-pull-requests-limit: 10
+    groups:
+      composer-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Workflows pin actions to a major tag (actions/checkout@v4), so these pull
+  # requests are mostly major releases and wait for a person. A merged action
+  # update changes nothing a consumer installs, so it never produces a tag.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    groups:
+      github-actions:
+        patterns:
+          - "*"

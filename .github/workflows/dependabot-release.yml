@@ -1,0 +1,138 @@
+name: Dependabot merge and release
+
+# Runs when CI finishes on a Dependabot pull request.
+#
+# 1. A pull request that holds only minor and patch updates is merged, at the
+#    exact commit CI tested.
+# 2. A merged Composer update that changes a production requirement is released:
+#    the next patch tag (v7.1.0 -> v7.1.1) plus a GitHub Release. Packagist reads
+#    the new tag through its webhook.
+#
+# A major update, a pull request with a commit from anyone but Dependabot, and a
+# pull request whose metadata cannot be read are all left open for a person.
+#
+# This workflow merges directly instead of `gh pr merge --auto` with a tag
+# workflow on push. A merge made with GITHUB_TOKEN starts no further workflow
+# runs, so a tag workflow on push to main never fires after such a merge. One
+# job merges and tags, so no step waits on an event that never arrives.
+#
+# workflow_run always runs this file from the default branch. The job checks
+# out no pull request code; it reads the pull request through the API only.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: ['dependabot/**']
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge-and-release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Inspect the pull request
+        id: inspect
+        run: |
+          skip() {
+            echo "::notice::Left for a person: $1"
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:$HEAD_BRANCH" \
+            --jq "[.[] | select(.head.sha == \"$HEAD_SHA\")][0] // empty")
+          [ -n "$pr" ] || skip "no open pull request has head $HEAD_SHA (a newer commit superseded it)."
+
+          number=$(jq -r '.number' <<< "$pr")
+          author=$(jq -r '.user.login' <<< "$pr")
+          base=$(jq -r '.base.ref' <<< "$pr")
+          [ "$author" = "dependabot[bot]" ] || skip "#$number was opened by $author."
+          [ "$base" = "$DEFAULT_BRANCH" ] || skip "#$number targets $base."
+
+          commits=$(gh api "repos/$REPO/pulls/$number/commits?per_page=100")
+          authors=$(jq -r '[.[] | .author.login // "unknown"] | unique | join(",")' <<< "$commits")
+          [ "$authors" = "dependabot[bot]" ] || skip "#$number has commits by $authors."
+
+          # Dependabot writes an updated-dependencies block into each commit
+          # message. Every dependency in it must carry a minor or patch update type.
+          metadata=$(jq -r '.[].commit.message' <<< "$commits")
+          dependencies=$(grep -cE '^[[:space:]]*-[[:space:]]+dependency-name:' <<< "$metadata" || true)
+          minor_or_patch=$(grep -cE '^[[:space:]]*update-type:[[:space:]]*version-update:semver-(minor|patch)[[:space:]]*$' <<< "$metadata" || true)
+          production=$(grep -cE '^[[:space:]]*dependency-type:[[:space:]]*direct:production[[:space:]]*$' <<< "$metadata" || true)
+
+          [ "$dependencies" -gt 0 ] || skip "#$number has no updated-dependencies metadata."
+          [ "$minor_or_patch" -eq "$dependencies" ] || skip "#$number includes a major update or an unknown update type."
+
+          # A Composer update that touches only require-dev changes nothing a
+          # consumer installs, and an action update never does, so neither is released.
+          release=false
+          if [[ "$HEAD_BRANCH" == dependabot/composer/* ]] && [ "$production" -gt 0 ]; then
+            release=true
+          fi
+
+          echo "Eligible: #$number, $dependencies dependencies, release=$release"
+          {
+            echo "eligible=true"
+            echo "number=$number"
+            echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Merge
+        id: merge
+        if: steps.inspect.outputs.eligible == 'true'
+        env:
+          NUMBER: ${{ steps.inspect.outputs.number }}
+        run: |
+          # sha= makes GitHub refuse the merge if the head moved after CI tested it.
+          merge_sha=$(gh api -X PUT "repos/$REPO/pulls/$NUMBER/merge" \
+            -f merge_method=squash -f sha="$HEAD_SHA" --jq '.sha')
+          echo "Merged #$NUMBER as $merge_sha"
+          echo "sha=$merge_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Tag the next patch version
+        if: steps.inspect.outputs.release == 'true'
+        env:
+          MERGE_SHA: ${{ steps.merge.outputs.sha }}
+        run: |
+          # Two merges can finish together. Creating a tag ref that already
+          # exists fails, so the loser reads the tags again and takes the next number.
+          for attempt in 1 2 3 4 5; do
+            latest=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref' \
+              | sed 's#^refs/tags/##' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              | sort -V | tail -n 1)
+            if [ -z "$latest" ]; then
+              echo "::error::No stable vX.Y.Z tag exists to increment."
+              exit 1
+            fi
+
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            next="v$major.$minor.$((patch + 1))"
+
+            if gh api "repos/$REPO/git/refs" -f ref="refs/tags/$next" -f sha="$MERGE_SHA" > /dev/null; then
+              gh api "repos/$REPO/releases" -f tag_name="$next" -f name="$next" \
+                -F generate_release_notes=true > /dev/null
+              echo "::notice::Released $next at $MERGE_SHA (previous: $latest)"
+              exit 0
+            fi
+
+            echo "Tag $next not created (attempt $attempt); reading tags again."
+            sleep $((attempt * 5))
+          done
+
+          echo "::error::Could not create a tag for $MERGE_SHA after 5 attempts."
+          exit 1

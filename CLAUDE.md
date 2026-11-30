@@ -554,6 +554,11 @@ needing routes of its own puts them in `\app\router`, which already runs first i
 - Tests: `composer test` (PHPUnit; `tests/` mirrors `src/`, uses `tests/Shims/MongoDBShims.php` so unit tests
   run without a live Mongo). `composer ci` = phpstan + test.
 - GitHub Actions (`.github/workflows/ci.yml`) runs on PHP 8.4. **Run `composer ci` before pushing.**
+- Dependabot (`.github/dependabot.yml`) opens one grouped Composer pull request a week for minor and
+  patch releases. `.github/workflows/dependabot-release.yml` merges it once CI passes. A merge that
+  changes a production requirement is then tagged as the next patch version with a GitHub Release.
+  Major updates and pull requests with commits from anyone else wait for a person. There is no
+  `composer.lock`, so the config uses `versioning-strategy: increase`; it raises constraint floors.
 - Every application gets `GET {basePath}/health` (liveness, no I/O) and `/health/ready` (readiness,
   pings Mongo, 503 when a dependency is down) from `services/health/` — contributed by the framework
   router itself, not opt-in, because a deploy pipeline cannot gate on an endpoint an app might omit.
