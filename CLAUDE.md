@@ -556,9 +556,13 @@ needing routes of its own puts them in `\app\router`, which already runs first i
 - GitHub Actions (`.github/workflows/ci.yml`) runs on PHP 8.4. **Run `composer ci` before pushing.**
 - Dependabot (`.github/dependabot.yml`) opens one grouped Composer pull request a week for minor and
   patch releases. `.github/workflows/dependabot-release.yml` merges it once CI passes. A merge that
-  changes a production requirement is then tagged as the next patch version with a GitHub Release.
-  Major updates and pull requests with commits from anyone else wait for a person. There is no
-  `composer.lock`, so the config uses `versioning-strategy: increase`; it raises constraint floors.
+  changes a production requirement in `composer.json` is then tagged as the next patch version with
+  a GitHub Release; a lock-only change is not. Major updates and pull requests with commits from
+  anyone else wait for a person. `versioning-strategy: increase` raises constraint floors, because
+  an application never reads this package's `composer.lock`.
+- `composer.lock` is committed so CI tests a fixed set of versions. `config.platform.php` is
+  `8.4.99`: it locks for any PHP 8.4 release and never for 8.5. (`8.4` would mean 8.4.0, which
+  blocks packages that require 8.4.1 or later, such as patched Symfony 8.1 releases.)
 - Every application gets `GET {basePath}/health` (liveness, no I/O) and `/health/ready` (readiness,
   pings Mongo, 503 when a dependency is down) from `services/health/` — contributed by the framework
   router itself, not opt-in, because a deploy pipeline cannot gate on an endpoint an app might omit.

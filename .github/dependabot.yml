@@ -1,10 +1,11 @@
 version: 2
 
 updates:
-  # This package ships no composer.lock, so Dependabot can only propose a change
-  # to composer.json. "increase" raises the constraint floor (^6.2 -> ^6.10) for
-  # a minor or patch release; without it, a release that the caret constraint
-  # already allows produces no pull request at all.
+  # Composer never reads a dependency's composer.lock, so only composer.json
+  # reaches an application. "increase" raises the constraint floor (^6.2 ->
+  # ^6.10) for a minor or patch release, so applications get the new version.
+  # Without it, an update the caret constraint already allows changes only the
+  # lock file, and a release would ship nothing new.
   #
   # Minor and patch releases arrive as one grouped pull request a week.
   # .github/workflows/dependabot-release.yml merges it once CI passes and tags

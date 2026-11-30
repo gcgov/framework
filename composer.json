@@ -53,6 +53,9 @@
 		"ext-zip": "Required by `gf chrome:install` / `gf chrome:update` to extract the chrome-headless-shell download"
 	},
 	"config": {
+		"platform": {
+			"php": "8.4.99"
+		},
 		"allow-plugins": {
 			"phpstan/extension-installer": true,
 			"php-http/discovery": true,

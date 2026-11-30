@@ -4,9 +4,9 @@ name: Dependabot merge and release
 #
 # 1. A pull request that holds only minor and patch updates is merged, at the
 #    exact commit CI tested.
-# 2. A merged Composer update that changes a production requirement is released:
-#    the next patch tag (v7.1.0 -> v7.1.1) plus a GitHub Release. Packagist reads
-#    the new tag through its webhook.
+# 2. A merged Composer update that changes a production requirement in
+#    composer.json is released: the next patch tag (v7.1.0 -> v7.1.1) plus a
+#    GitHub Release. Packagist reads the new tag through its webhook.
 #
 # A major update, a pull request with a commit from anyone but Dependabot, and a
 # pull request whose metadata cannot be read are all left open for a person.
@@ -77,10 +77,13 @@ jobs:
           [ "$dependencies" -gt 0 ] || skip "#$number has no updated-dependencies metadata."
           [ "$minor_or_patch" -eq "$dependencies" ] || skip "#$number includes a major update or an unknown update type."
 
-          # A Composer update that touches only require-dev changes nothing a
-          # consumer installs, and an action update never does, so neither is released.
+          # Only a change to composer.json reaches a consumer: Composer never
+          # reads a dependency's composer.lock. So a lock-only update, an update
+          # that touches only require-dev, and an action update are not released.
+          files=$(gh api "repos/$REPO/pulls/$number/files?per_page=100" --jq '.[].filename')
           release=false
-          if [[ "$HEAD_BRANCH" == dependabot/composer/* ]] && [ "$production" -gt 0 ]; then
+          if [[ "$HEAD_BRANCH" == dependabot/composer/* ]] && [ "$production" -gt 0 ] \
+            && grep -qx 'composer.json' <<< "$files"; then
             release=true
           fi
 
