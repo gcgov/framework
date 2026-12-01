@@ -17,7 +17,7 @@
 		"mongodb/mongodb": "^2.1",
 		"monolog/monolog": "^3.4",
 		"lcobucci/jwt": "^5.6",
-		"lcobucci/clock": "^2.0",
+		"lcobucci/clock": "^3.7",
 		"guzzlehttp/guzzle": "^8.6",
 		"andrewsauder/json-deserialize": "^3.0",
 		"chrome-php/chrome": "^1.16",
