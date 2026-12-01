@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ded5cca41775758d1c11d011e030ac89",
+    "content-hash": "21ea7635e4796a06b721a1fd244a9034",
     "packages": [
         {
             "name": "andrewsauder/json-deserialize",
@@ -4128,33 +4128,29 @@
         },
         {
             "name": "symfony/cache",
-            "version": "v7.4.25",
+            "version": "v8.1.13",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/cache.git",
-                "reference": "c0e98fd4826f7edbcca311a28ccefa1fc833e6f2"
+                "reference": "2e75efef2d6219f77fb3424e566cb36c40eec83c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/cache/zipball/c0e98fd4826f7edbcca311a28ccefa1fc833e6f2",
-                "reference": "c0e98fd4826f7edbcca311a28ccefa1fc833e6f2",
+                "url": "https://api.github.com/repos/symfony/cache/zipball/2e75efef2d6219f77fb3424e566cb36c40eec83c",
+                "reference": "2e75efef2d6219f77fb3424e566cb36c40eec83c",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.2",
+                "php": ">=8.4.1",
                 "psr/cache": "^2.0|^3.0",
                 "psr/log": "^1.1|^2|^3",
                 "symfony/cache-contracts": "^3.6",
-                "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/service-contracts": "^2.5|^3",
-                "symfony/var-exporter": "^6.4|^7.0|^8.0"
+                "symfony/var-exporter": "^8.1.1"
             },
             "conflict": {
-                "doctrine/dbal": "<3.6",
-                "ext-relay": "<0.12.1",
-                "symfony/dependency-injection": "<6.4",
-                "symfony/http-kernel": "<6.4",
-                "symfony/var-dumper": "<6.4"
+                "ext-redis": "<6.1",
+                "ext-relay": "<0.12.1"
             },
             "provide": {
                 "psr/cache-implementation": "2.0|3.0",
@@ -4163,16 +4159,16 @@
             },
             "require-dev": {
                 "cache/integration-tests": "^1.0.3",
-                "doctrine/dbal": "^3.6|^4",
+                "doctrine/dbal": "^4.3",
                 "predis/predis": "^1.1|^2.0",
                 "psr/simple-cache": "^1.0|^2.0|^3.0",
-                "symfony/clock": "^6.4|^7.0|^8.0",
-                "symfony/config": "^6.4|^7.0|^8.0",
-                "symfony/dependency-injection": "^6.4|^7.0|^8.0",
-                "symfony/filesystem": "^6.4|^7.0|^8.0",
-                "symfony/http-kernel": "^6.4|^7.0|^8.0",
-                "symfony/messenger": "^6.4|^7.0|^8.0",
-                "symfony/var-dumper": "^6.4|^7.0|^8.0"
+                "symfony/clock": "^7.4|^8.0",
+                "symfony/config": "^7.4|^8.0",
+                "symfony/dependency-injection": "^7.4|^8.0",
+                "symfony/filesystem": "^7.4|^8.0",
+                "symfony/http-kernel": "^7.4|^8.0",
+                "symfony/messenger": "^7.4|^8.0",
+                "symfony/var-dumper": "^7.4|^8.0"
             },
             "type": "library",
             "autoload": {
@@ -4207,7 +4203,7 @@
                 "psr6"
             ],
             "support": {
-                "source": "https://github.com/symfony/cache/tree/v7.4.25"
+                "source": "https://github.com/symfony/cache/tree/v8.1.13"
             },
             "funding": [
                 {
@@ -4227,7 +4223,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:00:49+00:00"
+            "time": "2026-11-27T14:07:58+00:00"
         },
         {
             "name": "symfony/cache-contracts",
@@ -4558,21 +4554,21 @@
         },
         {
             "name": "symfony/expression-language",
-            "version": "v7.4.25",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/expression-language.git",
-                "reference": "2c23bc176afc46a0553561e55a91c0ed95338ac0"
+                "reference": "a73323f448dea72e8793362bcb253c312a5fc552"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/expression-language/zipball/2c23bc176afc46a0553561e55a91c0ed95338ac0",
-                "reference": "2c23bc176afc46a0553561e55a91c0ed95338ac0",
+                "url": "https://api.github.com/repos/symfony/expression-language/zipball/a73323f448dea72e8793362bcb253c312a5fc552",
+                "reference": "a73323f448dea72e8793362bcb253c312a5fc552",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.2",
-                "symfony/cache": "^6.4|^7.0|^8.0",
+                "php": ">=8.4.1",
+                "symfony/cache": "^7.4|^8.0",
                 "symfony/deprecation-contracts": "^2.5|^3",
                 "symfony/service-contracts": "^2.5|^3"
             },
@@ -4602,7 +4598,7 @@
             "description": "Provides an engine that can compile and evaluate expressions",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/expression-language/tree/v7.4.25"
+                "source": "https://github.com/symfony/expression-language/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -4622,7 +4618,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-27T14:05:48+00:00"
+            "time": "2026-11-27T14:09:33+00:00"
         },
         {
             "name": "symfony/filesystem",

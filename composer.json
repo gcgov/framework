@@ -22,7 +22,7 @@
 		"andrewsauder/json-deserialize": "^3.0",
 		"chrome-php/chrome": "^1.16",
 		"symfony/validator": "^7.1",
-		"symfony/expression-language": "^7.1",
+		"symfony/expression-language": "^8.2",
 		"symfony/property-access": "^8.2",
 		"symfony/console": "^7.1",
 		"symfony/process": "^7.1",
