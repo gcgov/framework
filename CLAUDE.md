@@ -587,7 +587,8 @@ consuming app gets `vendor/bin/gf` (+ `gf.bat` on Windows). Full reference: `rea
 
 - **Commands** (canonical names; `gf db run` auto-resolves to `db:run`): `cli`, `cli:list`,
   `cert:generate-auth`, `chrome:install`, `chrome:update`, `chrome:status`, `db:run`, `env`, `init`,
-  `migrate`, `user:create`, `completion`, `completion:powershell`. Bare `gf` lists everything.
+  `migrate`, `user:create`, `completion`, `completion:powershell`. Bare `gf` lists everything, except that symfony/console 8.2 folds `cli:list` and
+  `completion:powershell` into the lines of `cli` and `completion` (`gf list cli` shows them).
   **Removed in v7**: `deploy` (a Release is an immutable image pinned by digest — see ADR 0002),
   `db:restore` (it required production credentials on every workstation), and `setup` (replaced by
   the non-interactive `init`, since bootstrap belongs in a scaffolding script or a devcontainer).

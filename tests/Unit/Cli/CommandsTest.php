@@ -221,7 +221,36 @@ final class CommandsTest extends TestCase {
 		$exitCode      = $commandTester->run( [ 'command' => 'list' ] );
 
 		$this->assertSame( 0, $exitCode );
-		$this->assertStringContainsString( 'cli:list', $commandTester->getDisplay() );
+		$this->assertMatchesRegularExpression( '/^\s+cli\s+Run an application CLI route/m', $commandTester->getDisplay() );
+		$this->assertStringContainsString( 'db:run', $commandTester->getDisplay() );
+	}
+
+	/**
+	 * Since symfony/console 8.2 the bare listing folds a command such as cli:list into the
+	 * line of its parent command, cli. The namespace listing still names it.
+	 */
+	public function testNamespaceListNamesSubCommandsOfARegisteredCommand(): void {
+		$application = new application();
+		$application->setAutoExit( false );
+
+		foreach( [ 'cli' => 'cli:list', 'completion' => 'completion:powershell' ] as $namespace => $commandName ) {
+			$commandTester = new \Symfony\Component\Console\Tester\ApplicationTester( $application );
+			$exitCode      = $commandTester->run( [ 'command' => 'list', 'namespace' => $namespace ] );
+
+			$this->assertSame( 0, $exitCode );
+			$this->assertStringContainsString( $commandName, $commandTester->getDisplay() );
+		}
+	}
+
+	public function testHelpForCliNamesItsListSubCommand(): void {
+		$application = new application();
+		$application->setAutoExit( false );
+
+		$commandTester = new \Symfony\Component\Console\Tester\ApplicationTester( $application );
+		$exitCode      = $commandTester->run( [ 'command' => 'help', 'command_name' => 'cli' ] );
+
+		$this->assertSame( 0, $exitCode );
+		$this->assertMatchesRegularExpression( '/Available sub-commands:\s+list\s+List the application\'s CLI routes/', $commandTester->getDisplay() );
 	}
 
 }

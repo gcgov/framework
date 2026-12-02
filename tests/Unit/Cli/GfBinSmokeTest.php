@@ -26,8 +26,15 @@ final class GfBinSmokeTest extends TestCase {
 		$process->run();
 
 		$this->assertSame( 0, $process->getExitCode(), $process->getOutput() . $process->getErrorOutput() );
-		$this->assertStringContainsString( 'cli:list', $process->getOutput() );
+		$this->assertMatchesRegularExpression( '/^\s+cli\s+Run an application CLI route/m', $process->getOutput() );
 		$this->assertStringContainsString( 'db:run', $process->getOutput() );
+
+		// The bare listing folds cli:list into the cli line; the namespace listing names it.
+		$process = new Process( [ PHP_BINARY, $frameworkRoot . '/bin/gf', 'list', 'cli', '--no-ansi' ], $frameworkRoot );
+		$process->run();
+
+		$this->assertSame( 0, $process->getExitCode(), $process->getOutput() . $process->getErrorOutput() );
+		$this->assertStringContainsString( 'cli:list', $process->getOutput() );
 	}
 
 	public function testGfSpaceSeparatedCommandNameResolves(): void {
