@@ -27,7 +27,7 @@
 		"symfony/console": "^8.2",
 		"symfony/process": "^7.1",
 		"symfony/dotenv": "^8.2",
-		"zircote/swagger-php": "^6.1",
+		"zircote/swagger-php": "^7.11",
 		"hybridauth/hybridauth": "^3.13",
 		"swaggest/json-diff": "^3.11",
 		"google/cloud-kms": "^2.1",

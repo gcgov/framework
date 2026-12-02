@@ -16,13 +16,63 @@ class documentation implements controller {
 
 	#[NoReturn]
 	public function yaml(): void {
-		$scanDirectories = $this->getScanDirectories();
-		$excludeFilesDirectories = $this->getExcludeDirectoriesFiles();
-		$finder = new \OpenApi\SourceFinder( $scanDirectories, $excludeFilesDirectories, '*.php' );
-		$openapi = ( new \OpenApi\Generator() )->generate( $finder );
+		$yaml = $this->buildYaml();
 		header( 'Content-Type: text/x-yaml' );
-		echo $openapi->toYaml();
+		echo $yaml;
 		die();
+	}
+
+
+	/**
+	 * Builds the OpenAPI document with the swagger-php 7 Builder.
+	 *
+	 * Two settings keep the document the same as the one swagger-php 6 produced:
+	 * - OpenAPI 3.0.0, because swagger-php 7 emits 3.1.0 by default.
+	 * - The Cleanup augmenter is off, because swagger-php 7 otherwise drops every component
+	 *   that no path references. Most framework schemas (_meta, audit, gridfs, ...) are
+	 *   documented for client code generation, not referenced from a path.
+	 *
+	 * Build messages of level warning and above go to the framework log, channel
+	 * "documentation". Under swagger-php 6 they were PHP warnings.
+	 *
+	 * @throws \gcgov\framework\exceptions\configException
+	 */
+	private function buildYaml(): string {
+		$finder = new \OpenApi\Utils\SourceFinder( $this->getScanDirectories(), $this->getExcludeDirectoriesFiles(), '*.php' );
+
+		return ( new \OpenApi\Builder( $this->getBuildLogger() ) )
+			->setVersion( '3.0.0' )
+			->withAugmenters( function( \OpenApi\Utils\Pipeline $pipeline ): void {
+				$pipeline->get( \OpenApi\Augmenter\Cleanup::class )->setEnabled( false );
+			} )
+			->addSource( $finder )
+			->build()
+			->toYaml();
+	}
+
+
+	private function getBuildLogger(): \Psr\Log\LoggerInterface {
+		return new class extends \Psr\Log\AbstractLogger {
+
+			private const array FORWARDED_LEVELS = [
+				\Psr\Log\LogLevel::WARNING,
+				\Psr\Log\LogLevel::ERROR,
+				\Psr\Log\LogLevel::CRITICAL,
+				\Psr\Log\LogLevel::ALERT,
+				\Psr\Log\LogLevel::EMERGENCY,
+			];
+
+			/**
+			 * @param mixed   $level
+			 * @param mixed[] $context
+			 */
+			public function log( $level, string|\Stringable $message, array $context = [] ): void {
+				if( in_array( $level, self::FORWARDED_LEVELS, true ) ) {
+					\gcgov\framework\services\log::warning( 'documentation', (string)$message );
+				}
+			}
+
+		};
 	}
 
 
