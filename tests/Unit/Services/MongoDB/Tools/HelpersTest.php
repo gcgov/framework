@@ -79,4 +79,33 @@ final class HelpersTest extends TestCase {
 		}
 	}
 
+	public function testConvertModelsToTypescriptWritesTheAttributedFrameworkTypes(): void {
+		$directory = sys_get_temp_dir() . '/gf-typescript-' . bin2hex( random_bytes( 6 ) );
+		mkdir( $directory );
+		file_put_contents( $directory . '/unrelated.ts', 'export const keep = true;' );
+
+		try {
+			$this->assertTrue( helpers::convertModelsToTypescript( $directory . '/models.ts' ) );
+
+			$typescript = (string)file_get_contents( $directory . '/models.ts' );
+			$this->assertStringContainsString( 'export type IMeta = {', $typescript );
+			$this->assertStringContainsString( 'fields: Record<string, IMetaUiField>', $typescript );
+			$this->assertStringContainsString( 'labels: Record<string, string>', $typescript );
+			$this->assertStringContainsString( 'export type IAudit = {', $typescript );
+			$this->assertMatchesRegularExpression( '/^_id: string,$/m', $typescript, 'ObjectId is written as string' );
+			$this->assertMatchesRegularExpression( '/^dateTimeStamp: string,$/m', $typescript, 'DateTimeInterface is written as string' );
+			$this->assertStringNotContainsString( 'typeMapType', $typescript, 'an enum without #[TypeScript] stays out' );
+
+			// The writer touches only its own file: no manifest, nothing else replaced or removed.
+			$files = array_values( array_diff( scandir( $directory ) ?: [], [ '.', '..' ] ) );
+			sort( $files );
+			$this->assertSame( [ 'models.ts', 'unrelated.ts' ], $files );
+			$this->assertSame( 'export const keep = true;', file_get_contents( $directory . '/unrelated.ts' ) );
+		}
+		finally {
+			array_map( 'unlink', glob( $directory . '/*' ) ?: [] );
+			rmdir( $directory );
+		}
+	}
+
 }
