@@ -2,7 +2,8 @@
 
 The authority is the framework itself: `vendor/gcgov/framework/CLAUDE.md`, `CONTEXT.md`,
 `readme/gf.md` and `readme/environment-variables.md` after the upgrade. This file is the
-migration checklist, with lab-api's diff (`main` to `v7`) as the example.
+migration checklist, with lab-api's diff from `v1.0.12` (the last v6 tag) to `v1.1.0` (the first v7
+tag) as the example.
 
 ## Contents
 
@@ -89,7 +90,7 @@ copies the local variant first. Check that `.env` is gitignored before the first
 edit it for the local stack:
 
 ```bash
-APP_BASE_PATH=/api
+APP_BASE_PATH=/
 APP_ROOT_URL=http://localhost:8080
 APP_JWT_KEY_PATH=srv/jwtCertificates/
 MONGO_URI=mongodb://localhost:27017/?directConnection=true
@@ -111,7 +112,7 @@ final class app implements \gcgov\framework\interfaces\app {
 }
 
 // v7: only the lifecycle hooks remain. Keep the class: config derives every path from its file.
-#[OA\Server(url:'/api/')]
+#[OA\Server(url:'/')]
 final class app implements \gcgov\framework\interfaces\app {
     public static function _before(): void {}
     public static function _after(): void {}
@@ -130,7 +131,7 @@ class router implements \gcgov\framework\interfaces\router {
 // v7
 class router implements \gcgov\framework\interfaces\appRouter {
     public function getRoutes(): array {
-        // '' at a domain root, '/api' here. getBasePath() returns '/' at a root, giving '//x'.
+        // '' at the root of the host. getBasePath() returns '/' there, giving '//x'.
         $b = config::getRoutePrefix();
         ...
     }
@@ -188,8 +189,10 @@ wrapper, and a static pass-through would serve its source as text.
 - **MongoDB must be a replica set.** Every `save()` and `delete()` opens a transaction. A
   standalone serves reads and fails every write. The local stack runs a one-member set. Ask the
   operator to confirm the production cluster is a replica set (`rs.status()`).
-- **The scheduler.** `app/cli/prod.bat` under Windows Task Scheduler has no direct v7 equivalent.
-  See the document's "Scheduled CLI Routes" section.
+- **The scheduler.** `app/cli/prod.bat` under Windows Task Scheduler becomes the `scheduler`
+  service in the Ops Repo entry: a line in its `SCHEDULE` per task. The image needs the
+  scheduler parts (`container-and-ci.md` §2). SKILL.md step 10 has the cutover order, which keeps
+  v6 and v7 from both running a task.
 
 ## 4. Tests
 
@@ -197,7 +200,7 @@ wrapper, and a static pass-through would serve its source as text.
 // tests/bootstrap.php, v7
 $config           = new \gcgov\framework\models\unifiedConfig();
 $config->type     = 'local';
-$config->basePath = '/api';
+$config->basePath = '/';
 $config->logging->destination = \gcgov\framework\models\config\environment\logging::DESTINATION_FILE;
 $prop = new \ReflectionProperty( \gcgov\framework\config::class, 'unifiedConfig' );
 $prop->setValue( null, $config );
@@ -226,4 +229,5 @@ $prop->setValue( null, $config );
 | `scripts/setup.ps1`, `scripts/create-jwt-keys.ps1` | `gf env --init`, `gf cert:generate-auth` |
 | `db/restore-live-to-local.ps1` | `docker compose run --rm mongo-restore` from `db/backup/` |
 
-Keep `app/cli/index.php` until no scheduler on the v6 server calls it.
+Keep `app/cli/index.php`. `gf cli` still runs routes through it. `app/cli/prod.bat` goes, but only
+after the v6 Task Scheduler entries that call it are disabled (SKILL.md step 10).

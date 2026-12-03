@@ -53,7 +53,7 @@ person might paste.
 - Compose commands on the host always carry `-f compose.yaml --env-file .env --env-file image.env`.
   Compose loads only `.env` by default, and the digests live in `image.env`.
 - The readiness route is not public. Check it inside the stack:
-  `ssh deployer@<ZONE_HOST> 'cd /srv/gcgov/<slug> && docker compose -f compose.yaml --env-file .env --env-file image.env exec nginx wget --quiet --tries=1 --spider http://127.0.0.1/api/health/ready'`.
+  `ssh deployer@<ZONE_HOST> 'cd /srv/gcgov/<slug> && docker compose -f compose.yaml --env-file .env --env-file image.env exec nginx wget --quiet --tries=1 --spider http://127.0.0.1/health/ready'`.
   It prints nothing and exits `0` on success.
 - Do not tell anyone to run the `docker compose up` line that `bin/provision` prints before the
   first deploy. No `image.env` digests exist yet; the first deploy starts the stack.

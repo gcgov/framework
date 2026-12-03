@@ -7,6 +7,12 @@
 # Two images from one build, pinned by digest. bin/deploy writes those digests into
 # image.env; bin/provision writes the Zone's values into .env. Compose is invoked with
 # both, which is what lets a deploy change the Release and nothing else.
+#
+# Three services: php, scheduler and nginx. The scheduler service is in every entry, even
+# with no Scheduled Tasks: a schedule of only # lines runs nothing and keeps the stack
+# healthy, and a task added later is then a provision run, not a new service. It starts
+# the php image with gcgov-scheduler, so the image must carry gcgov-scheduler before this
+# file is provisioned. docs/runbooks/schedule-a-task.md in gcgov/deploy has the order.
 
 name: {{SLUG}}
 
@@ -45,12 +51,16 @@ services:
     image: ghcr.io/gcgov/{{SLUG}}/php@${PHP_IMAGE_DIGEST:?written by bin/deploy}
     # The image's FPM pool is sized against this: 12 static workers x 256M. Retune together.
     mem_limit: 4g
-    environment:
+    # Anchored: the scheduler service below takes this environment and these volumes whole,
+    # because a Scheduled Task runs the same configuration as a request.
+    environment: &php-environment
       # Non-secret configuration. Every one is required: config.json has no defaults.
       APP_TYPE: prod
       APP_ROOT_URL: https://api.{{APP_KEY}}.apps.${ZONE_DOMAIN:?set in zone.env}
-      # /api, matching HEALTH_URL below, the frontend's APP_API_URL, and the image.
-      APP_BASE_PATH: /api
+      # The root of the host. HEALTH_URL, the router rule and the readiness path below, and
+      # the frontend's APP_API_URL, all follow this value: change them together. The
+      # framework derives jwtAuth.tokenPermittedFor from it, so a change signs every user out.
+      APP_BASE_PATH: /
       APP_REDIRECT_AFTER_LOGIN: https://{{APP_KEY}}.apps.${ZONE_DOMAIN}/auth/sign-in
       APP_REDIRECT_AFTER_LOGOUT: https://{{APP_KEY}}.apps.${ZONE_DOMAIN}/auth/sign-out
       MONGO_DATABASE: {{MONGO_DATABASE}}
@@ -64,13 +74,51 @@ services:
 
       # The JWT signing keys: the JWT/ keys of secrets.sops.yaml land in this directory.
       # Without this variable the framework looks in {root}/srv/jwtCertificates, which no
-      # image contains, and every authenticated route fails while /api/health stays green.
+      # image contains, and every authenticated route fails while /health stays green.
       APP_JWT_KEY_PATH: /run/secrets/{{SLUG}}/jwt/
-    volumes:
+    volumes: &php-volumes
       # One mount, read-only. No log volume: the image logs to stderr.
       - /etc/gcgov/secrets/{{SLUG}}:/run/secrets/{{SLUG}}:ro
     expose:
       - "9000"
+
+  # The Scheduled Tasks: CLI routes that run on a cron schedule. The same php image, so the
+  # same Release, with the same environment and secrets, started with the image's
+  # gcgov-scheduler instead of php-fpm. tests/compose-schedule.sh holds it to this shape.
+  scheduler:
+    <<: *common
+    # The private network only, like php. Nothing here listens.
+    networks:
+      - backend
+    # The php service's image line, character for character. Validate refuses any other.
+    image: ghcr.io/gcgov/{{SLUG}}/php@${PHP_IMAGE_DIGEST:?written by bin/deploy}
+    command: ["gcgov-scheduler"]
+    # One task at a time, each a php CLI process under the image's memory_limit.
+    mem_limit: 1g
+    # supercronic waits this long for a running task on SIGTERM. Every deploy stops this
+    # container, so this is also how long a deploy can wait on it.
+    stop_grace_period: 30s
+    # Healthy only once gcgov-scheduler has checked SCHEDULE, TZ and every route against
+    # this Release. Without it bin/deploy counts the container ready before a bad schedule
+    # stops it.
+    healthcheck:
+      test: ["CMD", "gcgov-scheduler", "--health"]
+      interval: 15s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+    environment:
+      <<: *php-environment
+      # The zone the schedule is read in. The container's own clock is UTC.
+      TZ: America/New_York
+      # One task per line: five cron fields or one @macro, the kind `cli`, and one of this
+      # application's CLI routes (`vendor/bin/gf cli:list`). A line that starts with # runs
+      # nothing. Each task starts as a # line, and the operator removes the # only after
+      # the v6 Task Scheduler entry for it is disabled. Never remove SCHEDULE itself: the
+      # scheduler refuses to start without it.
+      SCHEDULE: |
+{{SCHEDULE}}
+    volumes: *php-volumes
 
   nginx:
     <<: *common
@@ -91,18 +139,19 @@ services:
       # duplicate is a duplicate map key and stops nginx the same way.
 {{CORS_ORIGINS}}
       NGINX_ENVSUBST_FILTER: "^(CORS_ORIGIN_|PHP_FPM_HOST)"
+      # The application is served at the root of its host, so its health route is /health.
       # 127.0.0.1, not localhost: in the Alpine image localhost resolves to ::1 first.
-      HEALTH_URL: http://127.0.0.1/api/health
+      HEALTH_URL: http://127.0.0.1/health
     labels:
       - traefik.enable=true
       - traefik.docker.network=gcgov
-      # The health routes stay off the internet: /api/health/ready returns the database name
+      # The health routes stay off the internet: /health/ready returns the database name
       # and raw driver errors. Traefik's own check dials the container directly.
-      - traefik.http.routers.{{SLUG}}.rule=Host(`api.{{APP_KEY}}.apps.${ZONE_DOMAIN}`) && !(Path(`/api/health`) || PathPrefix(`/api/health/`))
+      - traefik.http.routers.{{SLUG}}.rule=Host(`api.{{APP_KEY}}.apps.${ZONE_DOMAIN}`) && !(Path(`/health`) || PathPrefix(`/health/`))
       - traefik.http.routers.{{SLUG}}.entrypoints=websecure
       - traefik.http.routers.{{SLUG}}.tls.certresolver=letsencrypt
       - traefik.http.services.{{SLUG}}.loadbalancer.server.port=80
-      - traefik.http.services.{{SLUG}}.loadbalancer.healthcheck.path=/api/health/ready
+      - traefik.http.services.{{SLUG}}.loadbalancer.healthcheck.path=/health/ready
       - traefik.http.services.{{SLUG}}.loadbalancer.healthcheck.interval=15s
 
 networks:

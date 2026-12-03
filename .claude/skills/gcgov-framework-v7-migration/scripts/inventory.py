@@ -399,7 +399,7 @@ def collect(root):
             "slug": slug,
             "appKey": key,
             "v6ProdUrl": ((reference.get("rootUrl") or "").rstrip("/") + (reference.get("basePath") or "")) or None,
-            "v7ApiUrl": f"https://api.{key}.apps.garrettcountymd.gov/api/" if key else None,
+            "v7ApiUrl": f"https://api.{key}.apps.garrettcountymd.gov/" if key else None,
             "v7FrontendUrl": f"https://{key}.apps.garrettcountymd.gov" if key else None,
         },
         "appJson": {

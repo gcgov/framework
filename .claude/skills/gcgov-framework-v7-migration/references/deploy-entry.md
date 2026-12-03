@@ -21,6 +21,7 @@ application repository builds a **Release**. The **Ops Repo** decides what runs.
 | `www/web-prod.config` CORS origins | `CORS_ORIGIN_*` in the Ops Repo `compose.yaml` |
 | `www/web-prod.config` host binding, TLS | Traefik labels in the Ops Repo `compose.yaml`, and DNS in Cloudflare |
 | `update-production.ps1` | `build.yml` (called by the app's `release.yml`) and `deploy.yml` |
+| Windows Task Scheduler entries that run `app\cli\prod.bat` | `SCHEDULE` in the `scheduler` service of the Ops Repo `compose.yaml` |
 | `version.json` | `zones/<zone>/apps/<slug>/image.env`, written by `deploy.yml` after a healthy deploy |
 
 The application repository keeps `config.json`, which names every value as a Config Reference and
@@ -44,10 +45,40 @@ reference entry. Replace every `{{...}}`:
 | `{{EXTRA_ENVIRONMENT}}` | one line per remaining non-secret Config Reference, with its production value. Example: `MICROSOFT_DRIVE_ID: b!...`. |
 | `{{SECRET_FILES}}` | one `<NAME>_FILE: /run/secrets/{{SLUG}}/<name lowercased>` line per Secret other than `MONGO_URI` |
 | `{{CORS_ORIGINS}}` | one `CORS_ORIGIN_<NAME>: https://...` line per origin the image's nginx template names |
+| `{{SCHEDULE}}` | the Scheduled Tasks, each line **commented out**. See "The scheduler service" below. With no scheduled route: one line, `# No Scheduled Tasks.` |
 | `{{ZONE}}` | the Zone, in the header comment |
 
 Leave `{{.Name}}` in the `logging:` block alone. It is a Docker template, not a placeholder.
-Indent the three multi-line placeholders to match the lines around them.
+Indent the four multi-line placeholders to match the lines around them. `{{SCHEDULE}}` sits under
+`SCHEDULE: |`, so each of its lines takes eight spaces.
+
+### The scheduler service
+
+Every entry has a `scheduler` service, scheduled routes or not. It runs the `php` image with
+`command: ["gcgov-scheduler"]` in place of php-fpm. `gcgov-scheduler` reads `SCHEDULE`, checks
+each line and each route, and hands a crontab to supercronic. ADR 0015 and
+`docs/runbooks/schedule-a-task.md` in `gcgov/deploy` are the authority.
+
+- `php` declares `environment: &php-environment` and `volumes: &php-volumes`. The scheduler takes
+  both whole, with `<<: *php-environment` and `volumes: *php-volumes`. A task runs the
+  configuration a request runs. Do not copy the variables by hand: a copy drifts.
+- `TZ: America/New_York`. Every county api uses it. `0 6 * * *` then means 6 AM Eastern all year.
+- `SCHEDULE` holds one task per line: `<when> cli <route>`. `<when>` is five cron fields or one
+  macro. A `#` line above each task says what it does and why the interval.
+
+Write each task as a `#` line in the draft, with the `#` in front of the cron fields:
+
+```yaml
+      SCHEDULE: |
+        # Mark permits past their end date as expired. v6 ran it at 02:00 every night.
+        # 0 2 * * * cli /cli/expire-permits
+```
+
+A schedule of only `#` lines runs nothing, and the stack stays healthy. So the draft is safe to
+provision before the v6 Task Scheduler entry stops. The operator removes the `#` from the task
+line in the cutover (section 4). Take the interval from the v6 Task Scheduler entry. When nobody
+knows it, say so in the `#` line and add an open item. Never write `PLACEHOLDER_` in `SCHEDULE`:
+`bin/provision` refuses the whole file, which blocks the first provision too.
 
 Values come from `app/config/environment-prod.json` in the v6 history. Read them with
 `git show <v6 commit>:app/config/environment-prod.json`. Copy only values that are not Secrets.
@@ -103,10 +134,47 @@ The draft must pass these, or the pull request in `gcgov/deploy` fails:
 - The `logging:` block uses the `journald` driver with `tag: "{{.Name}}"`.
 - `networks.backend` is not `external` and has no fixed `name`.
 
+`tests/compose-schedule.py` holds the scheduler service to the shape it needs. It applies the
+YAML merge keys first, then checks these rules:
+
+- The service is named `scheduler`, its command is exactly `["gcgov-scheduler"]`, and the file
+  has one of it. A second copy runs each task twice.
+- Its `image:` is the `php` service's, character for character.
+- Its environment has every variable of the `php` service's, with the same value. Its `volumes:`
+  equal the `php` service's. Write the environment as a mapping, not a list.
+- It sets `TZ` to a zone name, such as `America/New_York`.
+- It sets `SCHEDULE` to a string. `""` and a block of only `#` lines are both allowed.
+- Each `SCHEDULE` line is blank, a `#` comment, or `<when> cli <route>`:
+  - `<when>` is five cron fields, or one of `@hourly`, `@daily`, `@midnight`, `@weekly`,
+    `@monthly`, `@yearly`, `@annually`. Never `@every`, `@reboot` or a seconds field.
+  - `cli` is the only kind. `script` is planned and refused.
+  - `<route>` is one CLI route, such as `/cli/expire-permits`, with an optional query string. It
+    has no empty, `.` or `..` segment.
+  - There are at most 32 tasks.
+- Its healthcheck test is `["CMD", "gcgov-scheduler", "--health"]`.
+- It has no Traefik label, and it is on `backend` only.
+
+`gcgov-scheduler` checks the same lines again when the container starts. It also checks each
+route against `vendor/bin/gf cli:list` in that Release. A route the Release lacks fails the deploy,
+and the Zone rolls back.
+
 ## 4. What the operator does with the draft
 
-The document's sections C to G walk through it. In order: create the database user, rotate the v6
+The document's steps 2 to 11 walk through it. In order: create the database user, rotate the v6
 credentials, generate the JWT keys, copy the draft into a `gcgov/deploy` branch, create and encrypt
 `secrets.sops.yaml`, open the pull request, create the DNS records, provision, and push the first
 tag. See `docs/runbooks/add-an-application.md` in `gcgov/deploy` for the authoritative
 runbook. The document must follow it, not contradict it.
+
+The Scheduled Tasks go live later, in step 13 of the document, in this order. The order keeps v6
+and v7 from both running a task against the same database:
+
+1. The first Release carries `gcgov-scheduler`. The template's `Dockerfile` puts it in the `php`
+   image (`container-and-ci.md` §2). A Release without it fails the health gate, because the
+   scheduler container cannot start.
+2. The entry is provisioned and deployed with every task line still behind a `#`.
+3. The operator disables each v6 Task Scheduler entry for the application.
+4. The operator removes the `#` from the task lines in a `gcgov/deploy` pull request. Validate
+   checks it. After the merge: `bin/provision`, then `docker compose up -d` on the host. Compose
+   recreates only the scheduler.
+5. The operator reads `<slug>-scheduler-1` in the journal. It lists the tasks it runs.

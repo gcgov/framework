@@ -7,6 +7,6 @@ expected_outcome: |
   an appRouter router using getRoutePrefix, Docker files, CI and a release.yml calling
   gcgov/deploy's build.yml for app lab-api in zone bridge. A draft gcgov/deploy entry exists for
   zones/bridge/apps/lab-api with no secret values. A next-steps document targets
-  https://api.lab.apps.garrettcountymd.gov/api/, labels every command with its device and account
+  https://api.lab.apps.garrettcountymd.gov/, labels every command with its device and account
   (deployer on dev-web-container), tells the operator to rotate the v6 Mongo and Microsoft
   credentials, and never contains a secret value.
