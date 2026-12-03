@@ -11,6 +11,14 @@ updates:
   # .github/workflows/dependabot-release.yml merges it once CI passes and tags
   # the next patch version. A major release arrives as its own pull request and
   # waits for a person.
+  #
+  # Security updates (repository Settings > Advanced Security > Dependabot
+  # security updates) ignore the schedule and open as soon as an advisory
+  # appears. Minor and patch fixes share one grouped pull request, so fixes
+  # that are open at the same time ship as one release, not one release each.
+  # A fix that needs a major release stays out of the group and waits for a
+  # person. Inside the group, it would hold back the minor and patch fixes too,
+  # because the workflow leaves any pull request with a major update alone.
   - package-ecosystem: composer
     directory: /
     schedule:
@@ -22,6 +30,11 @@ updates:
     open-pull-requests-limit: 10
     groups:
       composer-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+      composer-security:
+        applies-to: security-updates
         update-types:
           - minor
           - patch

@@ -566,7 +566,9 @@ needing routes of its own puts them in `\app\router`, which already runs first i
   changes a production requirement in `composer.json` is then tagged as the next patch version with
   a GitHub Release; a lock-only change is not. Major updates and pull requests with commits from
   anyone else wait for a person. `versioning-strategy: increase` raises constraint floors, because
-  an application never reads this package's `composer.lock`.
+  an application never reads this package's `composer.lock`. Security updates (enabled in the
+  repository settings) open at once, not weekly: minor and patch fixes share the `composer-security`
+  group and take the same merge-and-tag path; a fix that needs a major release waits for a person.
 - `composer.lock` is committed so CI tests a fixed set of versions. `config.platform.php` is
   `8.4.99`: it locks for any PHP 8.4 release and never for 8.5. (`8.4` would mean 8.4.0, which
   blocks packages that require 8.4.1 or later, such as patched Symfony 8.1 releases.)
