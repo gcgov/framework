@@ -17,6 +17,10 @@ Throughout this document `gf` means `vendor/bin/gf` (`vendor\bin\gf.bat` on Wind
 Command names use the `namespace:command` convention (`db:run`). The space-separated
 spelling also works — `gf db run` resolves to `db:run` automatically.
 
+The bare listing folds a sub-command into the line of the command it belongs to: `cli:list`
+appears under `cli`, and `completion:powershell` under `completion`. To see them, run
+`gf list cli` or `gf help cli`. (symfony/console 8.2 introduced this layout.)
+
 | Command | Replaces | Purpose |
 |---|---|---|
 | `gf cli <route>` | `app/cli/*.bat` + `app/cli/index.php` | Run an application CLI route |

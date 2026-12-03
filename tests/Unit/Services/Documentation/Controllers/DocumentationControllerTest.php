@@ -61,6 +61,22 @@ final class DocumentationControllerTest extends TestCase {
 		$this->assertIsArray( $exclusions );
 	}
 
+	/**
+	 * swagger-php 7 defaults to OpenAPI 3.1.0 and drops components no path references.
+	 * The controller turns both off, so the document keeps the swagger-php 6 shape.
+	 */
+	public function testBuildYamlKeepsOpenApi30AndUnreferencedSchemas(): void {
+		$controller = new documentation();
+		$method     = new \ReflectionMethod( $controller, 'buildYaml' );
+		$document   = \Symfony\Component\Yaml\Yaml::parse( $method->invoke( $controller ) );
+
+		$this->assertIsArray( $document );
+		$this->assertSame( '3.0.0', $document['openapi'] );
+		$this->assertArrayHasKey( 'components', $document );
+		$this->assertArrayHasKey( '_meta', $document['components']['schemas'] );
+		$this->assertArrayHasKey( 'audit', $document['components']['schemas'] );
+	}
+
 	public function testLifecycleHooksReturnVoid(): void {
 		documentation::_before();
 		documentation::_after();
