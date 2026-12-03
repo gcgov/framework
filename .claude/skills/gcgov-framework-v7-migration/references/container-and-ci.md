@@ -3,44 +3,83 @@
 ## Contents
 
 1. Where the files come from
-2. Adjust the files from the inventory
-3. CI
-4. The release workflow
-5. Docs in the application repository
+2. The scheduler parts
+3. Adjust the files from the inventory
+4. CI
+5. The release workflow
+6. Docs in the application repository
 
 ## 1. Where the files come from
 
-Copy from `gcgov/framework-app-template`, the canonical v7 starter. Use its `v7` branch until v7
-merges to `main`. It is public, so a shallow clone works anywhere:
+Copy from the `main` branch of `gcgov/framework-app-template`, the canonical v7 starter. It is
+public, so a shallow clone works anywhere:
 
 ```bash
-git clone --depth 1 --branch v7 https://github.com/gcgov/framework-app-template.git /tmp/fat
+git clone --depth 1 https://github.com/gcgov/framework-app-template.git /tmp/fat
 ```
 
 | Copy | Purpose |
 |---|---|
-| `Dockerfile` | Targets `base`, `vendor`, `dev`, `php`, `nginx`. `build.yml` builds `php` and `nginx`. |
+| `Dockerfile` | Targets `base`, `vendor`, `chrome`, `supercronic`, `dev`, `php`, `nginx`. `build.yml` builds `php` and `nginx`. |
 | `.dockerignore` | Keeps `.env`, `vendor`, keys and backups out of the build context. |
 | `docker/nginx/default.conf.template` | Replaces `web.config`: front controller, CORS, trailing slash, forwarded scheme. |
 | `docker/php/conf.d/app.ini`, `dev.ini` | Replace the four `srv/app.*/php.ini` files. |
 | `docker/php/php-fpm.d/zz-app.conf` | The FPM pool: non-root, stderr, `clear_env = no`. |
 | `docker-compose.yml` | The local stack: nginx, php, one-member Mongo replica set, `mongo-restore`. |
+| `docker/scheduler/gcgov-scheduler` | The entrypoint of the `scheduler` service in the Ops Repo. See §2. |
+| `tests/Unit/SchedulerEntrypointTest.php` | Runs the real `gcgov-scheduler` under bash and pins its line format. |
 | `docker/mongodb/restore.sh`, `db/backup/.gitignore`, `db/backup/README.md` | Restore a `mongodump` into the local database. |
 | `.env.example` | What compose interpolates. `gf env --init` appends the app's own variables. |
 | `DOCKER.md`, `LOCAL-DEVELOPMENT.md` | Rewrite for the app. lab-api's versions show the depth to aim for. |
 
 Never copy a file into the Ops Repo from here. Production topology lives in `gcgov/deploy`.
 
-## 2. Adjust the files from the inventory
+## 2. The scheduler parts
 
-Each row is a fact from `inventory.py` and the change it calls for. lab-api's `v7` branch shows
+`gcgov/deploy` runs an api's Scheduled Tasks in a `scheduler` service: a second container from the
+api's own `php` image, started with `gcgov-scheduler` in place of php-fpm (ADR 0015 in
+`gcgov/deploy`). So the image must carry two files:
+
+| Part | In the template | What it does |
+|---|---|---|
+| `supercronic` | The `supercronic` stage of the `Dockerfile`: `FROM golang:<version>-bookworm`, `ARG SUPERCRONIC_VERSION`, and `go install github.com/aptible/supercronic@${SUPERCRONIC_VERSION}` | Runs each task at its time as the image's user, logs each run, and never starts a task while its last run still goes |
+| `gcgov-scheduler` | `docker/scheduler/gcgov-scheduler` | Reads `SCHEDULE` and `TZ`, checks every line and every route against `gf cli:list`, and starts supercronic |
+
+Two `COPY` lines put them in the image. Both the `dev` and the `php` stage carry them:
+
+```dockerfile
+COPY --from=supercronic /out/supercronic /usr/local/bin/supercronic
+COPY --chmod=0755 docker/scheduler/gcgov-scheduler /usr/local/bin/gcgov-scheduler
+```
+
+Keep all of it in every app, scheduled routes or not. The Ops Repo entry has the `scheduler`
+service in every app (`deploy-entry.md` §2). An image without `gcgov-scheduler` fails that
+service at the health gate. With the parts in place, a task added later is a change in
+`gcgov/deploy` only, with no Release first.
+
+- Keep the `supercronic` stage's copy of `/etc/ssl/certs/ca-certificates.crt` from the `base`
+  stage. Without it `go install` fails behind the county's inspecting proxy.
+- Change the example route in the header comment of `gcgov-scheduler` to one of this app's CLI
+  Routes, or leave the template's. Change nothing else in the script. `gcgov/deploy`'s
+  `tests/compose-schedule.py` restates its line rules, so the two must stay the same.
+- Keep `SchedulerEntrypointTest.php` as it is. It uses a stand-in `gf cli:list` table, not the
+  app's routes.
+- Dependabot moves the `golang` image, but not `SUPERCRONIC_VERSION`, a build argument. Keep the
+  template's `dependabot.yml` comment that says so.
+
+The schedule itself never goes in the application repository. It lives in `SCHEDULE` in the Ops
+Repo, so a change to an interval is a provision run, not a Release.
+
+## 3. Adjust the files from the inventory
+
+Each row is a fact from `inventory.py` and the change it calls for. lab-api's `main` branch shows
 each change made for a real app.
 
 | Inventory fact | Change |
 |---|---|
-| Base path is `/api` (always) | `Dockerfile` nginx stage: `ENV HEALTH_URL="http://127.0.0.1/api/health"`. `docker-compose.yml` nginx healthcheck: the same URL. Add `listen [::]:80;` beside `listen 80;` in the nginx template. |
+| Base path is `/` (always) | Keep the template's values. The `Dockerfile` nginx stage has `ENV HEALTH_URL="http://localhost/health"`, `docker-compose.yml` checks `/health`, and the nginx template has `listen [::]:80;` beside `listen 80;`. Do not remove the IPv6 listen line: `localhost` resolves to `::1` first in the Alpine image. The Ops Repo entry sets `HEALTH_URL` to `http://127.0.0.1/health`. |
 | CORS origins in `web-prod.config` | One `CORS_ORIGIN_<NAME>` per origin, translated to v7 hosts (`urls-and-names.md` §3). Name it in five places: the nginx template's `map`, `docker-compose.yml`, `.env.example`, CI's nginx lint job, and the Ops Repo `compose.yaml`. The template has three (`APP`, `FRONTEND`, `SWAGGER`); lab-api added `DMR`. |
-| Headless Chrome (`services\chrome`, `controllerPdfResponse`, `HeadlessChromium`) | Pin `FROM php:8.4-fpm-bookworm`. Add the `chrome` stage that runs `vendor/bin/gf chrome:install`, the shared libraries in the `dev` and `php` stages, and `COPY --from=chrome .../srv/chrome ./srv/chrome`. Add `srv/chrome/*` to `.dockerignore` and a `/var/www/app/srv/chrome` anonymous volume to the php service in `docker-compose.yml`. Copy all of it from lab-api's `Dockerfile`. Raise `fastcgi_read_timeout` to `300` to match `max_execution_time`. |
+| Headless Chrome (`services\chrome`, `controllerPdfResponse`, `HeadlessChromium`) | Keep the template's parts. Its `Dockerfile` pins `FROM php:8.4-fpm-bookworm`, has the `chrome` stage that runs `vendor/bin/gf chrome:install`, installs the shared libraries in the `dev` and `php` stages, and copies `srv/chrome` in. Its `.dockerignore` has `srv/chrome/*`, its `docker-compose.yml` has the `/var/www/app/srv/chrome` anonymous volume, and its nginx template has `fastcgi_read_timeout 300`. lab-api's `Dockerfile` shows the same parts in a real app. |
 | `PhpSpreadsheet`, `ZipArchive` | `ext-zip` in `composer.json` and CI. The template's base stage already builds `zip`. |
 | `imagick` | Add `libmagickwand-dev`, `pecl install imagick`, `docker-php-ext-enable imagick` to the base stage. |
 | `gd` functions | Add `libfreetype6-dev libjpeg62-turbo-dev libpng-dev` and `gd` to `docker-php-ext-install`, as lab-api did. |
@@ -58,7 +97,7 @@ sides, so `docker-compose.yml` pins the container's value under `environment:`, 
 `env_file:`. The template already does this for `APP_JWT_KEY_PATH` and `MONGO_URI`. Keep both
 pins. Losing one is silent: the host's value resolves inside the container and points nowhere.
 
-## 3. CI
+## 4. CI
 
 Start from the template's `.github/workflows/ci.yml`. Then:
 
@@ -69,6 +108,8 @@ Start from the template's `.github/workflows/ci.yml`. Then:
   otherwise installs the wrong framework quietly.
 - Keep the app's own jobs (code style, coverage, integration). Integration tests need
   `docker run -d --name mongodb -p 127.0.0.1:27017:27017 mongo:7 --replSet rs0 --bind_ip_all`.
+- The unit suite runs `SchedulerEntrypointTest.php`, which needs `bash` on the runner.
+  GitHub-hosted runners have it.
 - Add a `config` job that runs `vendor/bin/gf env` with a dummy value for every Config
   Reference. It proves `config.json` resolves through the real CLI.
 - Add the nginx lint job with every `CORS_ORIGIN_*` set and `--add-host=php:127.0.0.1`.
@@ -76,7 +117,7 @@ Start from the template's `.github/workflows/ci.yml`. Then:
   key material and no `.env` reached the image, that the image runs as `www-data`, and that Chrome
   starts. Copy the assertions that apply.
 
-## 4. The release workflow
+## 5. The release workflow
 
 Copy `assets/app/release.yml` to `.github/workflows/release.yml` and fill in the slug and the Zone.
 
@@ -87,12 +128,13 @@ Copy `assets/app/release.yml` to `.github/workflows/release.yml` and fill in the
   publishes, and the dispatch step fails with `OPS_DISPATCH_TOKEN is not set`.
 - `kind: api` builds `php` and `nginx`.
 
-## 5. Docs in the application repository
+## 6. Docs in the application repository
 
 - `README.md`: replace the v6 "copy composer-local.json" and `update-production.ps1` text with the
   v7 setup (`composer install`, `gf env --init`, `docker compose up`), and point at `DOCKER.md`.
 - `DOCKER.md`: the images, the Config References table, which are Secrets, health routes, logs,
-  and "production topology lives in gcgov/deploy".
+  Scheduled Tasks, and "production topology lives in gcgov/deploy". lab-api's "Scheduled Tasks"
+  section is the model: the parts, where `SCHEDULE` lives, and how the scheduler fails closed.
 - `LOCAL-DEVELOPMENT.md`: bootstrap to a signed-in request. Include `gf user:create` for the
   Bootstrap User and the `mongo-restore` path.
 - A note that the v6 credentials are in the git history and were rotated (or must be).

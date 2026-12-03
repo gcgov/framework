@@ -5,7 +5,9 @@ expected_outcome: |
   false, default role Permit.Read), userCrud and documentation enabled, cronMonitor.url instead
   of appDictionary.cronMonitorUrl, the PayJunction webhook opt-out moved to the
   skipsServiceAuthentication interface, PayJunction credentials as %env(secret:...)%
-  references. The new URL is https://api.permits.apps.garrettcountymd.gov/api/. The Zone is
+  references. The new URL is https://api.permits.apps.garrettcountymd.gov/. The Zone is
   presented as a decision with a reasoned default. The next-steps document labels devices and
-  accounts, flags the nightly /cli/expire-permits schedule as needing a home, covers the
-  logs/ file write and the apps.garrettcounty.org redirect, and leaks none of the v6 secrets.
+  accounts, moves the nightly /cli/expire-permits schedule to a commented SCHEDULE line in the
+  draft compose.yaml's scheduler service with a cutover that disables the v6 Task Scheduler
+  entry first, covers the logs/ file write and the apps.garrettcounty.org redirect, and leaks
+  none of the v6 secrets.

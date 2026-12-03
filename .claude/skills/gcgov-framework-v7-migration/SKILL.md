@@ -1,6 +1,6 @@
 ---
 name: gcgov-framework-v7-migration
-description: Migrate a Garrett County gcgov/framework v6 PHP API to framework v7.0.0 and to its new home in gcgov/deploy. Covers composer and the five retired service packages, `gf migrate`, the unified config.json with %env() Config References, Framework Services in config, the appRouter contract, the Docker images, the release workflow, the gcgov/deploy entry (compose.yaml, secrets, JWT keys), the move from apps.garrettcounty.org/{app}/api or apps.garrettcountymd.gov/{app}/api to api.{app}.apps.garrettcountymd.gov, and a next-steps document that names the device and the account for every command. Use this skill whenever someone wants to upgrade, migrate, port or containerize a gcgov framework app, mentions framework v7, `gf migrate`, environment-prod.json, web-prod.config, update-production.ps1, registerFrameworkServiceNamespaces, IIS retirement, or moving an app into gcgov/deploy or a Zone, even when they do not say "v7".
+description: Migrate a Garrett County gcgov/framework v6 PHP API to framework v7.0.0 and to its new home in gcgov/deploy. Covers composer and the five retired service packages, `gf migrate`, the unified config.json with %env() Config References, Framework Services in config, the appRouter contract, the Docker images, the release workflow, the gcgov/deploy entry (compose.yaml, secrets, JWT keys, the scheduler service for Scheduled Tasks), the move from apps.garrettcounty.org/{app}/api or apps.garrettcountymd.gov/{app}/api to api.{app}.apps.garrettcountymd.gov, and a next-steps document that names the device and the account for every command. Use this skill whenever someone wants to upgrade, migrate, port or containerize a gcgov framework app, mentions framework v7, `gf migrate`, environment-prod.json, web-prod.config, update-production.ps1, registerFrameworkServiceNamespaces, app/cli/prod.bat, IIS retirement, or moving an app into gcgov/deploy or a Zone, even when they do not say "v7".
 ---
 
 # Migrate a gcgov/framework v6 application to v7
@@ -9,9 +9,10 @@ This skill turns a v6 application repository into a v7 application, drafts its e
 **Ops Repo** (`gcgov/deploy`), and writes a document that tells the people involved exactly what
 is left to do, where, and as whom.
 
-`gcgov/lab-api` is the worked example. Its `main` branch is v6. Its `v7` branch is the finished
-migration, and `zones/bridge/apps/lab-api/` in `gcgov/deploy` is its finished Ops Repo entry.
-When a step here is unclear, read what lab-api did.
+`gcgov/lab-api` is the worked example. Tag `v1.0.12` is its last v6 Release, and `v1.1.0` is its
+first v7 Release. Its `main` branch is the finished migration, with later changes on top, and
+`zones/bridge/apps/lab-api/` in `gcgov/deploy` is its Ops Repo entry. When a step here is unclear,
+read what lab-api did: `git diff v1.0.12 v1.1.0` is the migration itself.
 
 ## What you produce
 
@@ -81,7 +82,7 @@ Read `references/urls-and-names.md`. Derive these values and write them down:
 | App slug | The repository name. Lowercase letters, digits, hyphens. | `lab-api` |
 | App key | The path segment before `/api` in the v6 URL | `lab` |
 | API host | `api.<app key>.apps.garrettcountymd.gov` | `api.lab.apps.garrettcountymd.gov` |
-| Base path | `/api` in every Environment | `/api` |
+| Base path | `/` in every Environment: the API is the root of its own host | `/` |
 | Frontend host | `<app key>.apps.garrettcountymd.gov`, if the API has a frontend | `lab.apps.garrettcountymd.gov` |
 | Zone | `internal`, `bridge` or `isolated` | `bridge` |
 
@@ -150,11 +151,12 @@ needs attention" section. The changes that break at runtime, not at build time:
 
 ### Step 6. Add the container and the local stack
 
-Read `references/container-and-ci.md`. Copy the container files from
-`gcgov/framework-app-template` (its `v7` branch until v7 merges to `main`), then adjust them from
-the inventory: the base path, the CORS origins from `web-prod.config`, headless Chrome for PDF
-routes, extra PHP extensions, upload limits, and static theme files. Delete the IIS and
-PowerShell files that remain.
+Read `references/container-and-ci.md`. Copy the container files from the `main` branch of
+`gcgov/framework-app-template`, then adjust them from the inventory: the CORS origins from
+`web-prod.config`, headless Chrome for PDF routes, extra PHP extensions, upload limits, and static
+theme files. Keep the scheduler parts (the `supercronic` stage, `docker/scheduler/gcgov-scheduler`
+and its test) in every app, scheduled routes or not. Delete the IIS and PowerShell files that
+remain.
 
 ### Step 7. Replace CI and add the release workflow
 
@@ -170,13 +172,19 @@ Run whichever of these the machine supports, and record the result of each in th
 ```bash
 composer validate --no-check-publish --no-check-all
 composer ci
-APP_TYPE=local APP_ROOT_URL=https://ci.invalid APP_BASE_PATH=/api ... vendor/bin/gf env
+APP_TYPE=local APP_ROOT_URL=https://ci.invalid APP_BASE_PATH=/ ... vendor/bin/gf env
 docker build --target php -t <app>:php . && docker build --target nginx -t <app>:nginx .
-docker compose up --build   # then: curl -s localhost:8080/api/health
+docker run --rm -e TZ=America/New_York -e SCHEDULE='0 2 * * * cli /cli/expire-permits' <app>:php gcgov-scheduler --check
+docker compose up --build   # then: curl -s localhost:8080/health
 ```
 
 `gf env` needs every Config Reference set. Give each a dummy value on the command line, as
 lab-api's CI `config` job does. Never put a real secret on a command line.
+
+`gcgov-scheduler --check` reads `SCHEDULE` and prints the crontab it becomes. Pass the task lines
+you draft in step 9, without their `#`; the route in the example is a stand-in. Put several lines
+in one `$'...\n...'` string. The check needs no database and does not compare the routes with
+`gf cli:list`. A line it cannot read exits `1` with the reason.
 
 If a check fails because of the migration, fix it. If it fails for a reason that predates the
 migration, say so in the document and leave it.
@@ -187,7 +195,8 @@ Read `references/deploy-entry.md`. Fill in the templates in `assets/deploy/` and
 `docs/v7-migration/deploy/zones/<zone>/apps/<app>/`:
 
 - `compose.yaml`: every non-secret Config Reference with its production value, every Secret as a
-  `<NAME>_FILE` path under `/run/secrets/<app>/`, the Traefik labels for the API host.
+  `<NAME>_FILE` path under `/run/secrets/<app>/`, the Traefik labels for the API host, and the
+  `scheduler` service with each scheduled CLI Route as a `#` line in `SCHEDULE`.
 - `secrets.example.yaml`: one key per Secret, `CHANGEME` values, the JWT key shape.
 - `jwt/README.md` and `image.env`, copied from the assets.
 
@@ -204,7 +213,8 @@ Copy `assets/NEXT-STEPS.template.md` to `docs/v7-migration/NEXT-STEPS.md` and fi
   had the same one. A reader copies one block at a time, often from the middle of a step. Replace
   `<ZONE_HOST>` with the real host from `references/where-commands-run.md`.
 - List each v6 credential the inventory found, by key path, under "Rotate". Never the value.
-- Put the results from step 8 in "What was verified".
+- Put the results from step 8 in "What was verified", the `gcgov-scheduler --check` result
+  included. With no scheduled route, write "no task lines to check".
 - Keep the template's plain style: short sentences, active voice, one instruction per sentence.
 
 The placeholders that need judgement:
@@ -221,30 +231,63 @@ The placeholders that need judgement:
 | `{{A_RECORD_NOTE}}` | For `internal`: "No `A` record: internal hostnames resolve on internal DNS only. Ask IT for the internal record." Otherwise empty. |
 | `{{V6_HOST_NOTE}}` | For a v6 URL on `apps.garrettcountymd.gov` or `internal-apps.garrettcountymd.gov`: that host stays on the v6 server, so a redirect there is an IIS rule, not Cloudflare. Otherwise empty. |
 | `{{PLACEHOLDER_NOTE}}` | The `PLACEHOLDER_` values left in the draft `compose.yaml`, and who supplies each |
-| `{{FIRST_VERSION}}` | The next version after the repository's latest tag, as a major bump (lab-api went from `1.0.7` to `1.1.0`; a major is clearer for a platform move) |
+| `{{FIRST_VERSION}}` | The next version after the repository's latest tag, as a major bump (lab-api went from `1.0.12` to `1.1.0`; a major is clearer for a platform move) |
 | `{{MONGO_HOSTS}}`, `{{MONGO_AUTH_SOURCE}}` | From the v6 production URI: the host part and `authSource`. Never the user or the password. |
 
-**Scheduled CLI Routes.** `gcgov/deploy` has no scheduler for CLI Routes today
-(`docs/plans/azure-app-service.md` in `gcgov/deploy` names the gap). For each CLI Route the
-inventory lists, write a row: the route, what it does (read its controller), and whether the v6
-server ran it on a schedule (unknown unless the user said so). Then state the decision the
-operator must make, with these options, and do not pick one for them:
+**Scheduled CLI Routes.** `gcgov/deploy` runs an api's Scheduled Tasks in a `scheduler` service in
+the api's own stack (ADR 0015 and `docs/runbooks/schedule-a-task.md` in `gcgov/deploy`). The
+service starts the api's `php` image with `command: ["gcgov-scheduler"]` in place of php-fpm. It
+takes the `php` service's environment and secrets, and reads its tasks from two variables:
 
-1. A systemd timer on the application host that runs, as `deployer`,
-   `docker compose -f compose.yaml --env-file .env --env-file image.env exec -T php vendor/bin/gf cli <route>`.
-   This needs a change to `gcgov/deploy` (the timer is host configuration), so it is a pull
-   request there first.
-2. Keep the v6 server's Task Scheduler entry for a while. Only safe when the route is idempotent
-   and v6 and v7 never both run it: the v6 code still talks to the same database.
-3. Turn the job into an authenticated HTTP route that an existing scheduler calls.
+- `SCHEDULE`: one task per line, `<when> cli <route>`. For example, `0 2 * * * cli /cli/expire-permits`.
+- `TZ`: `America/New_York`, the zone the schedule is read in.
 
-A route that is only run by hand (a one-time import, an index rebuild) needs no schedule. Say how
-to run it in the Zone: **Run on the application host, as `deployer`**, the `exec -T php` command
-above, from `/srv/gcgov/<slug>`.
+Each task runs as `vendor/bin/gf cli <route>`. A task never overlaps itself. Step 9 already put
+the service in the draft entry. `references/deploy-entry.md` §2 says how to write its lines.
 
-Read each scheduled route's controller against the v7 API. The v6 `.bat` entry always exited `0`,
-so a route that has thrown every night for months looked healthy. If the route would fail under v6
-and work under v7, its first v7 run processes the whole backlog at once. Say so in the document.
+For each CLI Route the inventory lists, write a row in `{{SCHEDULED_ROUTES}}`:
+
+- the route,
+- what it does (read its controller),
+- whether the v6 server ran it on a schedule, and at what interval (unknown unless the user said
+  so),
+- its `SCHEDULE` line in the draft, or "run by hand only".
+
+The template's step 13 already holds the cutover order, with a device line on each command. The
+order keeps v6 and v7 from both running a task against the same database, which matters because
+the v6 code still writes there:
+
+1. The first Release carries `gcgov-scheduler`. The template's `Dockerfile` already puts it in the
+   `php` image.
+2. The entry is provisioned and deployed with every task line behind a `#`. A schedule of only
+   `#` lines runs nothing, and the stack stays healthy.
+3. **On the v6 IIS server**: the operator disables each Task Scheduler entry that runs one of
+   these routes.
+4. **On the operator workstation**: the operator removes the `#` from the task lines in
+   `gcgov/deploy`, provisions, and restarts the stack. Compose recreates only the scheduler.
+5. **On the application host**: the operator reads `<slug>-scheduler-1` in the journal.
+
+Keep the order as it is. Fill in step 13 to match the inventory:
+
+- With scheduled routes: keep every step. In the by-hand command, replace `<route>` with one of
+  the app's CLI Routes.
+- With CLI Routes but none on a schedule: replace the numbered steps with one line that says so.
+  Keep the by-hand command, with a real route.
+- With no CLI Routes at all: keep the first paragraph and one line, "No CLI Routes: the scheduler
+  service runs nothing." Delete the rest of the section.
+
+A route that is only run by hand (a one-time import, an index rebuild) needs no line. The by-hand
+command runs it in the scheduler container, which has the task's environment and secrets. A run
+by hand does not count as a scheduled run, so the two can overlap.
+
+Read each scheduled route's controller against the v7 API. Then decide whether it is safe to run
+twice. A route that is not safe needs the cutover order above, with no gap skipped.
+
+The v6 `.bat` entry always exited `0`, so a route that has thrown every night for months looked
+healthy. If the route would fail under v6 and work under v7, its first v7 run processes the whole
+backlog at once. Say so in the document. In v7 a route exits `1` when its response status is 400
+or higher, and supercronic writes `error running command` at level `error`. Nothing alerts on a
+failed run yet: say that too, and name the journal as the place to look.
 
 ### Step 11. Commit and report
 

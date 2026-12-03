@@ -39,7 +39,7 @@ JWT/public-<guid>.pem: |
 `guids.json` is a JSON array of the GUIDs, exactly as `gf cert:generate-auth` writes it: square
 brackets, not braces. Copy the file as generated. The framework decodes it and expects an array.
 `{ "<guid>", ... }` is not valid JSON, so it finds no keys at all. Every sign-in then fails, and
-`/api/health/ready` returns 503 with "no usable JWT signing keys".
+`/health/ready` returns 503 with "no usable JWT signing keys".
 
 Then provision and restart, following [rotate-a-secret.md](../../../../../docs/runbooks/rotate-a-secret.md),
 step 3.
@@ -61,7 +61,7 @@ they are added here.
 
 The compose file must also set `APP_JWT_KEY_PATH` to the mounted directory. Mounting the keys is
 only half of it. Without that variable the framework looks in `{root}/srv/jwtCertificates`, which no
-image contains, and every authenticated route throws while `/api/health` keeps reporting the
+image contains, and every authenticated route throws while `/health` keeps reporting the
 container healthy.
 
 Every replica must hold the same set. Regenerating them signs every user out, so the framework

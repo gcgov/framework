@@ -16,36 +16,43 @@ A v6 API is a sub-path of a shared IIS site. A v7 API is a host of its own behin
 | | v6 | v7 |
 |---|---|---|
 | API root URL (`APP_ROOT_URL`) | `https://apps.garrettcounty.org` or `https://apps.garrettcountymd.gov` (sometimes `https://internal-apps.garrettcountymd.gov`) | `https://api.<app key>.apps.garrettcountymd.gov` |
-| Base path (`APP_BASE_PATH`) | `/<app key>/api/` | `/api` |
-| Full API URL | `https://apps.garrettcounty.org/<app key>/api/` | `https://api.<app key>.apps.garrettcountymd.gov/api/` |
+| Base path (`APP_BASE_PATH`) | `/<app key>/api/` | `/` |
+| Full API URL | `https://apps.garrettcounty.org/<app key>/api/` | `https://api.<app key>.apps.garrettcountymd.gov/` |
 | Frontend URL | `https://apps.garrettcounty.org/<app key>/app/` | `https://<app key>.apps.garrettcountymd.gov` |
-| Health (internal only) | none | `/api/health`, `/api/health/ready` |
+| Health (internal only) | none | `/health`, `/health/ready` |
 
 The **app key** is the path segment before `/api` in the v6 base path: `/lab/api/` gives `lab`.
 `inventory.py` derives it. If the v6 base path has no such segment, ask the user.
 
-### Why the base path stays `/api`
+### Why the base path is `/`
 
-`lab-api` first ran at the domain root and failed: the nginx image's health probe fetched
-`/api/health`, got a 404, and Traefik dropped the container without a log line at INFO. The deploy
-template, the frontend template (`APP_API_URL` ends in `/api/`) and lab-api all use `/api`. Use
-`/api` in every Environment, the developer's `.env` included, so a path that works locally works
-in the Zone.
+A v7 API has a host of its own, so a path segment adds nothing. lab-api, dmr-api and
+`framework-app-template` all serve the API at the root of the host. Use `/` in every Environment,
+the developer's `.env` included, so a path that works locally works in the Zone.
 
-Every place that names the path must agree:
+An earlier version of this skill kept `/api`, because the image's health probe was said to fetch
+`/api/health`. No image ever did. lab-api served `/api` in the Zone while its image and its own
+docs said `/`, until `gcgov/deploy` moved it to the root.
+
+Every place that names the path must agree. A mismatch is quiet: the probe gets a 404, Docker marks
+nginx unhealthy, and Traefik drops the container without a log line at INFO.
 
 | Place | Value |
 |---|---|
-| `.env` and the Ops Repo `compose.yaml` | `APP_BASE_PATH=/api` |
-| `Dockerfile`, nginx stage | `ENV HEALTH_URL="http://127.0.0.1/api/health"` |
-| `docker-compose.yml`, nginx healthcheck | `http://127.0.0.1/api/health` |
-| Ops Repo `compose.yaml` | `HEALTH_URL`, the router rule's health exclusion, the Traefik healthcheck path |
-| `app/app.php` | `#[OA\Server(url:'/api/')]`, a relative URL |
-| `app/router.php` | `config::getRoutePrefix()`, never a literal |
+| `.env` and the Ops Repo `compose.yaml` | `APP_BASE_PATH=/` |
+| `Dockerfile`, nginx stage | `ENV HEALTH_URL="http://localhost/health"` (the template's) |
+| `docker-compose.yml`, nginx healthcheck | `http://localhost/health` (the template's) |
+| Ops Repo `compose.yaml` | `HEALTH_URL: http://127.0.0.1/health`, the router rule's health exclusion, and the Traefik healthcheck path `/health/ready` |
+| The frontend's Ops Repo entry | `APP_API_URL: https://api.<app key>.apps.${ZONE_DOMAIN}/`, with no `/api/` |
+| `app/app.php` | `#[OA\Server(url:'/')]`, a relative URL |
+| `app/router.php` | `config::getRoutePrefix()`, never a literal. It returns `''` at the root. |
 
-Use `127.0.0.1`, not `localhost`, in a health URL. In the Alpine nginx image `localhost`
-resolves to `::1` first. Unless the nginx template also has `listen [::]:80;`, the probe is
-refused and the container stays unhealthy. Add the IPv6 listen line too, as lab-api did.
+The framework derives `jwtAuth.tokenPermittedFor` from the base path. A change to the base path
+after go-live refuses every token in circulation, and every user signs in again.
+
+In the Alpine nginx image `localhost` resolves to `::1` first. The template's nginx template has
+`listen [::]:80;` beside `listen 80;` for that reason, so keep both lines. The Ops Repo entry uses
+`127.0.0.1` in `HEALTH_URL`, which works with either.
 
 ## 2. Names that derive from the slug
 
@@ -58,7 +65,7 @@ The slug is the repository name. `build.yml` rejects anything but `^[a-z0-9]([a-
 | Compose project `name:` | `<slug>`. Validate refuses any other value. |
 | Secrets on the host | `/etc/gcgov/secrets/<slug>/`, mounted at `/run/secrets/<slug>/` |
 | Traefik router and service | `<slug>` |
-| Containers | `<slug>-php-1`, `<slug>-nginx-1` |
+| Containers | `<slug>-php-1`, `<slug>-scheduler-1`, `<slug>-nginx-1` |
 | Database user | `<slug>-<zone>-g1` (generation suffix for rotation) |
 | Frontend slug, if any | its own repository name, for example `lab-app` |
 
@@ -73,7 +80,7 @@ The hostname does **not** derive from the slug. `lab-api` serves `api.lab.apps.g
 | `jwtAuth.redirectAfterLoginUrl` | `.../<app key>/app/auth/sign-in` | `https://<app key>.apps.garrettcountymd.gov/auth/sign-in` |
 | `jwtAuth.redirectAfterLogoutUrl` | `.../<app key>/app/auth/sign-out` | `https://<app key>.apps.garrettcountymd.gov/auth/sign-out` |
 | CORS origins | `<add origin=...>` in `web-prod.config` | `CORS_ORIGIN_*` in the Ops Repo `compose.yaml` |
-| OAuth third-party callback | `<v6 URL>auth/hybridauth/<provider>` | `https://api.<app key>.apps.garrettcountymd.gov/api/auth/hybridauth/<provider>` |
+| OAuth third-party callback | `<v6 URL>auth/hybridauth/<provider>` | `https://api.<app key>.apps.garrettcountymd.gov/auth/hybridauth/<provider>` |
 
 **Tokens.** Every token in circulation stops working at cutover. The issuer changes with the
 host, and the frontend moves to a new origin, so its stored tokens are gone anyway. Every user
@@ -109,8 +116,8 @@ client in the document:
   origin (see `zones/bridge/zone.env` in `gcgov/deploy`). Add the app's path to that redirect list.
 - `apps.garrettcountymd.gov/<app key>/` and `internal-apps.garrettcountymd.gov/<app key>/` stay
   on the v6 IIS server until someone removes the site. Keep the v6 site running, unchanged, until
-  the v7 Release passes its checks. It is the rollback path. Then stop it and remove its Task
-  Scheduler entries.
+  the v7 Release passes its checks. It is the rollback path. Its Task Scheduler entries stop
+  earlier, in the Scheduled Tasks cutover (SKILL.md step 10). Then stop the site.
 
 ## 6. Choosing the Zone
 
