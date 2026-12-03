@@ -336,6 +336,13 @@ returning group keys, and tag constraints with `groups: [...]`.
 `\gcgov\framework\services\mongodb\gridfs` stores binaries: `saveFile()`, `saveFileBase64EncodedContents()`,
 `getFile()`, `deleteFile()`. Pair with `controllerFileResponse` to serve them.
 
+### TypeScript types
+`helpers::convertModelsToTypescript($file)` (`services\mongodb\tools`) writes one `.ts` file with a type for
+every class and enum marked `#[TypeScript]` in the framework `src` and the app directory
+(`spatie/typescript-transformer` 3). `ObjectId` and `DateTimeInterface` become `string`. A keyed array needs
+`#[TypeScriptType('array<string, T>')]`; `RecordTypeScriptType` no longer exists. Enums without the attribute
+stay out (`attributedEnumTransformer`). See `readme/mongodb.md` §TypeScript types.
+
 ### Auditing & encryption (config-driven, per database)
 - **Audit**: enable per-DB in `config.json` (`audit`, `auditForward`, optional separate audit DB). Writes
   JSON-patch diffs of changes.

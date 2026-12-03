@@ -12,7 +12,7 @@ use gcgov\framework\services\mongodb\tools\metaAttributeCache;
 use gcgov\framework\services\mongodb\tools\reflectionCache;
 use JetBrains\PhpStorm\ArrayShape;
 use OpenApi\Attributes as OA;
-use Spatie\TypeScriptTransformer\Attributes\RecordTypeScriptType;
+use Spatie\TypeScriptTransformer\Attributes\TypeScriptType;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 #[OA\Schema]
@@ -28,12 +28,12 @@ class _meta
 	public ui $ui;
 
 	#[OA\Property]
-	#[RecordTypeScriptType('string', \gcgov\framework\services\mongodb\models\_meta\uiField::class)]
+	#[TypeScriptType('array<string, \gcgov\framework\services\mongodb\models\_meta\uiField>')]
 	/** @var \gcgov\framework\services\mongodb\models\_meta\uiField[] $fields */
 	public array $fields = [];
 
 	#[OA\Property]
-	#[RecordTypeScriptType('string', 'string')]
+	#[TypeScriptType('array<string, string>')]
 	/** @var string[] $labels */
 	public array $labels;
 

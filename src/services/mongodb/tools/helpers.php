@@ -3,9 +3,10 @@ namespace gcgov\framework\services\mongodb\tools;
 
 
 use gcgov\framework\config;
+use Spatie\TypeScriptTransformer\Transformers\AttributedClassTransformer;
 use Spatie\TypeScriptTransformer\TypeScriptTransformer;
-use Spatie\TypeScriptTransformer\TypeScriptTransformerConfig;
-use Spatie\TypeScriptTransformer\Writers\ModuleWriter;
+use Spatie\TypeScriptTransformer\TypeScriptTransformerConfigFactory;
+use Spatie\TypeScriptTransformer\Writers\FlatModuleWriter;
 
 class helpers {
 
@@ -58,24 +59,59 @@ class helpers {
 	}
 
 
+	/**
+	 * Writes a TypeScript type for every class and enum marked #[TypeScript], in the framework
+	 * source and in the application directory, to one file.
+	 *
+	 * ObjectId and every DateTimeInterface become string, as they do in JSON output. The file
+	 * is the only thing written: there is no manifest, so nothing else in its directory is
+	 * read, replaced or removed.
+	 *
+	 * @param string $typescriptFilePathName Path of the .ts file to write, e.g. `{frontend}/src/types/models.ts`
+	 *
+	 * @throws \gcgov\framework\exceptions\modelException
+	 */
 	public static function convertModelsToTypescript( string $typescriptFilePathName ): bool {
 		try {
-			$config = TypeScriptTransformerConfig::create()
-				// path where your PHP classes are
-				                                 ->autoDiscoverTypes( config::getRootDir() . '\vendor\gcgov\framework\src\\' )
-			                                     ->autoDiscoverTypes( config::getAppDir() )
-				// list of transformers
-				                                 ->transformers( [ \Spatie\TypeScriptTransformer\Transformers\EnumTransformer::class, \Spatie\TypeScriptTransformer\Transformers\DtoTransformer::class ] )
-				// file where TypeScript type definitions will be written
-				                                 ->defaultTypeReplacements( [ \DateTimeImmutable::class => 'string', \MongoDB\BSON\ObjectId::class => 'string' ] )
-			                                     ->writer( ModuleWriter::class )
-			                                     ->outputFile( $typescriptFilePathName );
+			$config = TypeScriptTransformerConfigFactory::create()
+				->transformDirectories( ...self::getTypescriptSourceDirectories() )
+				->transformer( new attributedEnumTransformer(), new AttributedClassTransformer() )
+				->replaceType( \DateTimeInterface::class, 'string' )
+				->replaceType( \MongoDB\BSON\ObjectId::class, 'string' )
+				->writer( new FlatModuleWriter( basename( $typescriptFilePathName ) ) )
+				->outputDirectory( dirname( $typescriptFilePathName ) )
+				->withoutManifest();
 
-			TypeScriptTransformer::create( $config )->transform();
+			TypeScriptTransformer::create( $config )->execute();
 			return true;
 		}
-		catch(\Exception $e) {
+		catch( \Exception $e ) {
 			throw new \gcgov\framework\exceptions\modelException( 'Failed to convert', 400, $e );
 		}
 	}
+
+
+	/**
+	 * The framework's src directory, derived from this file so that it is correct under a
+	 * Composer install and under a symlinked path repository alike, plus the application's
+	 * app directory when it exists.
+	 *
+	 * @return string[]
+	 */
+	private static function getTypescriptSourceDirectories(): array {
+		$directories = [ dirname( __DIR__, 3 ) ];
+
+		try {
+			$appDirectory = config::getAppDir();
+			if( is_dir( $appDirectory ) ) {
+				$directories[] = $appDirectory;
+			}
+		}
+		catch( \ReflectionException ) {
+			// No \app\app class, so no application to scan: the framework repository itself.
+		}
+
+		return $directories;
+	}
+
 }

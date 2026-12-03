@@ -938,3 +938,24 @@ ${modelOrEmbeddedInstance}->updateValidationState();
 Enable auditing for the database with config options.
 By default, auditing will create json patches that move from the current state of the object to the state of the object
 prior to the update. Enable `auditForward` to generate a patch from the object prior to save to the object after save.  
+
+## TypeScript types
+
+`helpers::convertModelsToTypescript()` writes a TypeScript type for every class and enum marked
+`#[TypeScript]`, in the framework's `src` directory and in the application's `app` directory. It uses
+`spatie/typescript-transformer` 3. Call it from a CLI route:
+
+```php
+use gcgov\framework\services\mongodb\tools\helpers;
+
+helpers::convertModelsToTypescript( '/path/to/frontend/src/types/models.ts' );
+```
+
+- Mark a model, an embeddable or an enum with `#[\Spatie\TypeScriptTransformer\Attributes\TypeScript]`. Give
+  the attribute a name to rename the type: `#[TypeScript('IMeta')]`. An enum without the attribute stays out.
+- `ObjectId` and every `DateTimeInterface` become `string`, as they do in JSON output.
+- Arrays take their type from the `@var` PHPDoc. `@var address[]` becomes `address[]`. For a keyed array, add
+  `#[TypeScriptType('array<string, address>')]`, which becomes `Record<string, address>`.
+- `#[LiteralTypeScriptType('unknown')]` writes the TypeScript type as given.
+- The method writes only the named file. It keeps no manifest, so it never changes or removes other files in
+  that directory.
