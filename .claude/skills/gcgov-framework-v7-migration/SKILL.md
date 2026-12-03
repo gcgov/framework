@@ -163,7 +163,13 @@ remain.
 Also in `references/container-and-ci.md`. CI installs from the one committed lock and no longer
 checks out sibling repositories. `release.yml` comes from `assets/app/release.yml` and calls
 `gcgov/deploy/.github/workflows/build.yml@main` with the slug, the Zone and `kind: api`. Replace
-only `{{SLUG}}` and `{{ZONE}}` in it; `${{ ... }}` is GitHub Actions syntax.
+only `{{SLUG}}` and `{{ZONE}}` in it; `${{ ... }}` is GitHub Actions syntax. Keep its
+`workflow_dispatch` trigger.
+
+Copy the template's Dependabot files too: `.github/dependabot.yml`,
+`dependabot-auto-merge.yml` and `auto-release.yml`. They need repository settings, a GitHub App
+and two Dependabot secrets before anything merges on its own. Do not set those up. The document's
+step 8 points the developer at the `dependabot-auto-release` skill in `gcgov/deploy`.
 
 ### Step 8. Verify what you can
 

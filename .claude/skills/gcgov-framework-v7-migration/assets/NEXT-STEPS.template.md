@@ -203,6 +203,17 @@ One setting covers every application. It is likely already on. **In GitHub, in `
 **Settings** → **Actions** → **General** → **Access** must read **Accessible from repositories in
 the 'gcgov' organization**. If it does not, the first tag fails with `workflow was not found`.
 
+The branch also carries Dependabot auto-release: `.github/dependabot.yml`,
+`dependabot-auto-merge.yml` and `auto-release.yml`. Dependabot opens pull requests once these
+files reach `main`, but nothing merges on its own until the repository has the settings, the
+merge GitHub App and two Dependabot secrets. The `dependabot-auto-release` skill in `gcgov/deploy` walks the developer
+through them. The section "Dependency updates" in `DOCKER.md` lists them too. This setup is
+optional, and it can wait until after step 14.
+
+After the first v7 tag in step 10, a merged Dependabot update tags the next patch version and
+requests a deploy on its own. That holds even for an update a person merges by hand. The
+`{{ZONE}}` reviewer still approves each deploy.
+
 ## 9. Provision
 
 **Run on your operator workstation, in your `gcgov/deploy` checkout**, on an up-to-date `main`:

@@ -2,6 +2,13 @@
 #
 #   push to main   build and publish only
 #   push of v*     build, publish, and request deployment
+#   dispatch       on a v* tag: build, publish, and request deployment
+#                  on a branch: build and publish only
+#
+# auto-release.yml uses the dispatch. It tags a Release after Dependabot updates merge, and
+# a tag that GITHUB_TOKEN creates fires no push event, so it starts this workflow on the tag
+# instead. A dispatch on a tag works the same as a push of that tag, because github.ref is
+# the tag either way.
 #
 # This file is deliberately thin. The real logic lives in gcgov/deploy, so a change to how
 # deployment works is one pull request rather than one per application. It replaces the
@@ -18,6 +25,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
   release:
@@ -32,7 +40,8 @@ jobs:
       app: {{SLUG}}
       # The Zone this application runs in: internal | bridge | isolated.
       zone: {{ZONE}}
-      # api builds the php and nginx targets of the Dockerfile.
+      # api builds the php and nginx targets of the Dockerfile. It is build.yml's default;
+      # the template leaves it out, and this file names it so a reader need not look it up.
       kind: api
       # Only a tag deploys. A push to main publishes images and stops there.
       deploy: ${{ startsWith(github.ref, 'refs/tags/v') }}

@@ -30,6 +30,8 @@ git clone --depth 1 https://github.com/gcgov/framework-app-template.git /tmp/fat
 | `tests/Unit/SchedulerEntrypointTest.php` | Runs the real `gcgov-scheduler` under bash and pins its line format. |
 | `docker/mongodb/restore.sh`, `db/backup/.gitignore`, `db/backup/README.md` | Restore a `mongodump` into the local database. |
 | `.env.example` | What compose interpolates. `gf env --init` appends the app's own variables. |
+| `.github/dependabot.yml` | Weekly grouped updates for composer, the `Dockerfile` base images and GitHub Actions. It holds no app-specific value. See §5. |
+| `.github/workflows/dependabot-auto-merge.yml`, `.github/workflows/auto-release.yml` | Merge, tag and deploy a minor, patch or security update. See §5. |
 | `DOCKER.md`, `LOCAL-DEVELOPMENT.md` | Rewrite for the app. lab-api's versions show the depth to aim for. |
 
 Never copy a file into the Ops Repo from here. Production topology lives in `gcgov/deploy`.
@@ -126,7 +128,36 @@ Copy `assets/app/release.yml` to `.github/workflows/release.yml` and fill in the
   cannot widen the caller's token, so without it the GHCR push fails after the whole build.
 - `OPS_DISPATCH_TOKEN` is a repository secret the operator adds. Without it a tag builds and
   publishes, and the dispatch step fails with `OPS_DISPATCH_TOKEN is not set`.
-- `kind: api` builds `php` and `nginx`.
+- `kind: api` builds `php` and `nginx`. It is `build.yml`'s default. The asset names it anyway.
+- `workflow_dispatch` lets `auto-release.yml` start this workflow on a tag it creates. A tag that
+  `GITHUB_TOKEN` pushes fires no push event, so without the trigger an automatic Release never
+  builds. A dispatch on a tag deploys like a push of that tag.
+
+### Dependabot auto-release
+
+The template ships a chain that takes a Dependabot update to production with no person but the
+Zone reviewer. Copy all three files from §1, unchanged:
+
+1. `dependabot.yml` opens one grouped pull request per ecosystem each week.
+2. `dependabot-auto-merge.yml` arms auto-merge on a minor, patch or non-major security update. It
+   merges once the required CI checks pass.
+3. `auto-release.yml` waits for the workflow named `CI` to pass on `main`. Then it tags the next
+   patch version and starts `release.yml` on that tag.
+
+Rules for a migrated app:
+
+- Keep `name: CI` in `ci.yml`. `auto-release.yml` listens for that name, and a rename stops every
+  automatic Release without an error.
+- `auto-release.yml` tags only when every commit since the newest `vX.Y.Z` tag is Dependabot's.
+  The migration commits are a person's, so nothing tags until a person pushes the first v7 tag
+  (step 10 of the document). After that tag, a merged Dependabot update tags and deploys on its
+  own, even one a person merged by hand. Say so in the document.
+- Nothing merges on its own until the repository has the settings, the merge GitHub App and the
+  two Dependabot secrets, `AUTOMERGE_APP_CLIENT_ID` and `AUTOMERGE_APP_PRIVATE_KEY`. Until then
+  the auto-merge workflow logs a warning and merges nothing. The migration does not do this setup.
+  The `dependabot-auto-release` skill in `gcgov/deploy` walks a developer through it, and the
+  template's `DOCKER.md` "Dependency updates" section lists the settings.
+- The template's `DOCKER.md` "Dependency updates" section is the model for the app's own.
 
 ## 6. Docs in the application repository
 
