@@ -36,7 +36,7 @@
 		"ext-pdo": "*",
 		"ext-sodium": "*",
 		"ext-openssl": "*",
-		"spatie/typescript-transformer": "^2.4",
+		"spatie/typescript-transformer": "^3.3",
 		"doctrine/annotations": "^2.0",
 		"robthree/twofactorauth": "^3.0",
 		"bacon/bacon-qr-code": "^3.0",
