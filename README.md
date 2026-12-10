@@ -183,6 +183,8 @@ new route( 'GET', 'structure', '\app\controllers\structure', 'getAll', true, [ '
 ```
 
 When loading the app via CLI, the method will be `CLI` instead of a normal HTTP method. CLI routes do not support authentication.
+The framework dispatches a CLI route under the PHP CLI binary only (`PHP_SAPI === 'cli'`). Under a web server the
+route is not registered, so an HTTP request that names the method `CLI` gets `404`.
 ```php
 new route( 'CLI', 'structure/cleanup', '\app\controllers\structure', 'cleanup', false );
 ```

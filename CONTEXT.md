@@ -49,7 +49,7 @@ authentication and role requirements that reaching it implies.
 
 **CLI Route**:
 A Route dispatched from the command line rather than from an HTTP request. CLI Routes are never
-authenticated.
+authenticated, so the framework dispatches one under the PHP command line binary only.
 _Avoid_: command, task, job
 
 **Auth Guard**:

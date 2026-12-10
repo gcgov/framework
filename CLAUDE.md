@@ -93,6 +93,9 @@ echo $framework->runApp();
 ```
 CLI (`/app/cli/index.php`) — sets `REQUEST_METHOD='CLI'` and `REQUEST_URI=$argv[1]`, then calls
 `runApp()`. CLI routes use HTTP method `'CLI'` and **do not support authentication**.
+The SAPI is their guard: `framework\router::route()` passes the route table through
+`router::routesForSapi()`, which removes every CLI route unless `PHP_SAPI === 'cli'`. A web request
+that names the method `CLI` (`curl -X CLI`) gets 404, and the router logs a warning.
 A CLI route URI may carry a query string (`gf cli "/cli/import?limit=5"`): `runApp()` calls
 `services\request::populateCliQueryParameters()` first, which fills `$_GET`, `$_REQUEST` and
 `QUERY_STRING`, because the CLI SAPI never does.
@@ -493,6 +496,9 @@ List routes with `gf cli:list`; debug with `gf cli /path --debug`.
   member is enough; the app template's `docker-compose.yml` starts one.
 - Deeply nested/mutually-referential models can infinite-loop the typemap → use
   `#[excludeFromTypemapWhenThisClassNotRoot]`.
+- A CLI route is unreachable over HTTP because of `PHP_SAPI`, not because of its method name — the
+  client chooses `REQUEST_METHOD`. Never dispatch on the method `CLI` alone, and never run a CLI
+  route through `php-cgi`/`php-fpm`: the route is not found there.
 - There's no auth without `services.auth`; it registers a **global guard** over every
   `authentication:true` route. The framework refuses to boot if authenticated routes exist without it
   (and without `\app\router::providesAuthentication()`), rather than serving them unprotected.
