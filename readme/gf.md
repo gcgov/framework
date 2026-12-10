@@ -49,6 +49,11 @@ gf cli /cli/generate-shifts --debug     # run with Xdebug (replaces local-debug.
 
 - The route executes through the full framework lifecycle in a **fresh PHP process**, exactly
   like the legacy `app/cli/index.php` entry (`REQUEST_METHOD=CLI`, `REQUEST_URI=<route>`).
+- **CLI routes do not exist over HTTP.** A CLI route has no authentication, so the framework
+  registers it only when `PHP_SAPI` is `cli`. The method name is not the guard: a client chooses
+  it, and a web server forwards any method to PHP. Under a web SAPI an HTTP request that names
+  the method `CLI` gets `404`, and the router logs a warning. A route registered for both
+  (`['GET', 'CLI']`) keeps its HTTP methods.
 - **Exit codes**: `0` on success, `1` when the response status is 400+ — so Task Scheduler /
   cron can detect failures. (The legacy `.bat` entry always exited 0.)
 - **Interpreter selection** (first match wins): `--php=<binary or directory>`, the `GF_PHP`
