@@ -8,6 +8,12 @@ use ReflectionClass;
 
 final class router {
 
+	/** The method a CLI route is registered under. It is not an HTTP method. */
+	private const string CLI_METHOD = 'CLI';
+
+	/** The only SAPI a CLI route is dispatched under: the PHP command line binary. */
+	private const string CLI_SAPI = 'cli';
+
 	private \gcgov\framework\interfaces\router $appRouter;
 
 	/** @var \gcgov\framework\interfaces\router[] $serviceRouters  */
@@ -49,16 +55,26 @@ final class router {
 
 
 	/**
+	 * @param  string  $sapi  The SAPI this process runs under. A caller never passes it:
+	 *                        the parameter exists so a test can dispatch as a web SAPI.
+	 *
 	 * @return \gcgov\framework\models\routeHandler
 	 * @throws \gcgov\framework\exceptions\routeException
 	 */
-	public function route(): \gcgov\framework\models\routeHandler {
+	public function route( string $sapi = \PHP_SAPI ): \gcgov\framework\models\routeHandler {
 		if(config::getEnvironmentConfig()->logging->lifecycle) {
 			log::debug( 'Framework Lifecycle', '-Router- running framework\router route()' );
 		}
 
 		//get all routes
 		$routes = $this->getRoutes();
+
+		// A CLI route is never authenticated, so the SAPI is its only guard. Under a web
+		// SAPI the CLI routes never reach the dispatcher: no request can match one.
+		$routes = self::routesForSapi( $routes, $sapi );
+		if( $sapi!==self::CLI_SAPI && strtoupper( $this->getHttpMethod() )===self::CLI_METHOD ) {
+			log::warning( 'Framework Lifecycle', '-Router- refused a request that names the method "CLI" under the "' . $sapi . '" SAPI. A CLI route runs from the command line only: use `vendor/bin/gf cli <route>` with the php CLI binary.' );
+		}
 
 		//map routes to \FastRoute dispatcher
 		$routeDispatcher = \FastRoute\simpleDispatcher( function( \FastRoute\RouteCollector $r ) use ( $routes ) {
@@ -140,6 +156,62 @@ final class router {
 		http_response_code( 500 );
 		throw new \gcgov\framework\exceptions\routeException( 'Routing failed', 500 );
 
+	}
+
+
+	/**
+	 * The routes this SAPI may dispatch: every route under the PHP CLI, and every route
+	 * except the CLI routes under any other SAPI.
+	 *
+	 * A CLI route is registered under the method "CLI" and is never authenticated. The
+	 * dispatcher matched it on $_SERVER['REQUEST_METHOD'] alone — a value the client
+	 * chooses over HTTP. A web server forwards any method token to PHP, so
+	 * `curl -X CLI https://host/cli/cleanup` ran the route with no token. Whatever a CLI
+	 * route does (mint a token, send email, rewrite records) was open to anyone who could
+	 * reach the web server.
+	 *
+	 * PHP_SAPI is compiled into the binary and no request can change it, so it decides.
+	 * Removing the routes from the table, rather than refusing the method, means the
+	 * answer does not depend on how the method is spelled or on what a proxy rewrites: a
+	 * request for a CLI-only path gets the same 404 as a path that does not exist.
+	 *
+	 * A route registered for both (['GET', 'CLI']) keeps its HTTP methods.
+	 *
+	 * The check holds for a web SAPI (cgi-fcgi under IIS, fpm-fcgi, apache2handler,
+	 * cli-server). An application server that serves HTTP from a long-running PHP CLI
+	 * process reports "cli" and is outside this guarantee; the framework does not run
+	 * under one.
+	 *
+	 * Pure and public so the rule is testable with synthetic routes.
+	 *
+	 * @param  \gcgov\framework\models\route[]  $routes
+	 *
+	 * @return \gcgov\framework\models\route[]
+	 */
+	public static function routesForSapi( array $routes, string $sapi ): array {
+		if( $sapi===self::CLI_SAPI ) {
+			return $routes;
+		}
+
+		$kept = [];
+		foreach( $routes as $route ) {
+			$methods     = (array)$route->httpMethod;
+			$httpMethods = array_values( array_filter( $methods, static fn( mixed $method ): bool => strtoupper( (string)$method )!==self::CLI_METHOD ) );
+
+			if( count( $httpMethods )===count( $methods ) ) {
+				$kept[] = $route;
+				continue;
+			}
+			if( count( $httpMethods )===0 ) {
+				continue;
+			}
+
+			$httpOnly             = clone $route;
+			$httpOnly->httpMethod = $httpMethods;
+			$kept[]               = $httpOnly;
+		}
+
+		return $kept;
 	}
 
 
