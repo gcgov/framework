@@ -20,6 +20,10 @@ $framework = new \gcgov\framework\framework();
 echo $framework->runApp();
 ```
 
+Run this file with the PHP CLI binary (`php`/`php.exe`). The framework registers a CLI route only when
+`PHP_SAPI` is `cli`, so `php-cgi` and `php-fpm` answer `404`. That rule is what keeps a CLI route out of
+reach of an HTTP request that names the method `CLI`. Keep this file outside the web root.
+
 `$argv[1]` should contain the route path to execute (for example `/structure/cleanup`).
 The path may carry a query string (`"/structure/cleanup?dryRun=1"`). The framework parses it
 into `$_GET` before the lifecycle starts. Quote it, because `&` ends the command in `cmd.exe`.

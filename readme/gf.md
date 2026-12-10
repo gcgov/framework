@@ -54,6 +54,11 @@ gf cli "/cli/import?limit=5&dryRun=1"   # query parameters reach the route as $_
 
 - The route executes through the full framework lifecycle in a **fresh PHP process**, exactly
   like the legacy `app/cli/index.php` entry (`REQUEST_METHOD=CLI`, `REQUEST_URI=<route>`).
+- **CLI routes do not exist over HTTP.** A CLI route has no authentication, so the framework
+  registers it only when `PHP_SAPI` is `cli`. The method name is not the guard: a client chooses
+  it, and a web server forwards any method to PHP. Under a web SAPI an HTTP request that names
+  the method `CLI` gets `404`, and the router logs a warning. A route registered for both
+  (`['GET', 'CLI']`) keeps its HTTP methods.
 - **Query parameters**: a route may carry a query string, exactly like an HTTP URL. The
   framework parses it into `$_GET`, `$_REQUEST` and `$_SERVER['QUERY_STRING']` before any
   lifecycle hook runs, so a controller reads `$_GET['limit']` the same way over CLI and HTTP.
